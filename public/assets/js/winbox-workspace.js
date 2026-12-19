@@ -1698,6 +1698,7 @@
             const saveUrl = BOOT.urls.apiSave || BOOT.urls.saveAjax;
             const data = await postAjax(saveUrl, serializeStateForServer());
             updateHeaderStatus(data.submission_status, data.updated_at);
+            markClean();
             return { ok: true, message: 'Tersimpan ke database' };
         } catch (err) {
             showToast('Auto-save CLI gagal: ' + err.message, 'error');
@@ -2195,6 +2196,67 @@
         return data;
     }
 
+    let lastSavedSnapshot = JSON.stringify(serializeStateForServer());
+    let isDirty = false;
+    let isSaving = false;
+    let autoSaveTimer = null;
+
+    function setDirtyState(dirty) {
+        isDirty = Boolean(dirty);
+        const dot = document.getElementById('unsaved-dot');
+        if (dot) dot.classList.toggle('d-none', !isDirty);
+    }
+
+    function markClean() {
+        lastSavedSnapshot = JSON.stringify(serializeStateForServer());
+        setDirtyState(false);
+        if (autoSaveTimer) {
+            clearTimeout(autoSaveTimer);
+            autoSaveTimer = null;
+        }
+    }
+
+    function checkDirtyAndScheduleAutoSave() {
+        const current = JSON.stringify(serializeStateForServer());
+        if (current === lastSavedSnapshot) {
+            setDirtyState(false);
+            return;
+        }
+        setDirtyState(true);
+        if (autoSaveTimer) clearTimeout(autoSaveTimer);
+        autoSaveTimer = setTimeout(async () => {
+            if (!isDirty || isSaving) return;
+            isSaving = true;
+            try {
+                const saveUrl = BOOT.urls.apiSave || BOOT.urls.saveAjax;
+                const data = await postAjax(saveUrl, serializeStateForServer());
+                updateHeaderStatus(data.submission_status, data.updated_at);
+                markClean();
+                showToast('Draft tersimpan otomatis.', 'info');
+            } catch {
+                // Diamkan saat auto-save gagal agar tidak mengganggu; indikator unsaved tetap menyala
+            } finally {
+                isSaving = false;
+            }
+        }, 30000);
+    }
+
+    // Periksa perubahan tiap 2 detik agar semua modul (GUI, Topologi, PC, Identity) otomatis terdeteksi
+    setInterval(checkDirtyAndScheduleAutoSave, 2000);
+
+    window.addEventListener('beforeunload', (e) => {
+        if (!isDirty) return;
+        e.preventDefault();
+        e.returnValue = '';
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+            e.preventDefault();
+            document.getElementById('btn-save-config')?.click();
+        }
+    });
+
     function updateHeaderStatus(status, updatedAt) {
         const badge = document.getElementById('header-submission-status');
         if (badge) {
@@ -2210,8 +2272,10 @@
     }
 
     document.getElementById('btn-save-config')?.addEventListener('click', async function () {
+        if (isSaving) return;
         const btn = this;
         btn.disabled = true;
+        isSaving = true;
         try {
             const saveUrl = BOOT.urls.apiSave || BOOT.urls.saveAjax;
             const data = await postAjax(saveUrl, serializeStateForServer());
@@ -2220,11 +2284,13 @@
                 refreshAllOpenWindows();
             }
             updateHeaderStatus(data.submission_status, data.updated_at);
+            markClean();
             showToast(data.message || 'Konfigurasi berhasil disimpan!');
         } catch (err) {
             showToast(err.message, 'error');
         } finally {
             btn.disabled = false;
+            isSaving = false;
         }
     });
 
@@ -2232,6 +2298,7 @@
         if (!confirm('Yakin ingin me-reset seluruh konfigurasi router pada lab ini ke kondisi awal default?')) return;
         const btn = this;
         btn.disabled = true;
+        isSaving = true;
         try {
             const data = await postAjax(BOOT.urls.resetAjax, {});
             if (data.config) {
@@ -2239,11 +2306,13 @@
                 refreshAllOpenWindows();
             }
             updateHeaderStatus(data.submission_status, data.updated_at);
+            markClean();
             showToast(data.message || 'Lab berhasil di-reset.', 'warning');
         } catch (err) {
             showToast(err.message, 'error');
         } finally {
             btn.disabled = false;
+            isSaving = false;
         }
     });
 
@@ -2251,9 +2320,11 @@
         if (!confirm('Kumpulkan konfigurasi praktikum ini ke Guru untuk dinilai otomatis (Auto-Check)?')) return;
         const btn = this;
         btn.disabled = true;
+        isSaving = true;
         try {
             const data = await postAjax(BOOT.urls.submitAjax, serializeStateForServer());
             updateHeaderStatus(data.submission_status, data.updated_at);
+            markClean();
             if (data.auto_grade) {
                 const badge = document.getElementById('header-submission-status');
                 if (badge) badge.textContent = `Dikumpulkan (Skor: ${data.auto_grade.skor}/100)`;
@@ -2265,6 +2336,7 @@
             showToast(err.message, 'error');
         } finally {
             btn.disabled = false;
+            isSaving = false;
         }
     });
 

@@ -72,9 +72,10 @@ $statusLabel = match ($submissionStatus) {
             <span class="d-none d-xl-inline">Topologi</span>
         </button>
 
-        <button type="button" class="btn btn-sm btn-info fw-semibold text-dark d-inline-flex align-items-center gap-1" id="btn-save-config">
+        <button type="button" class="btn btn-sm btn-info fw-semibold text-dark d-inline-flex align-items-center gap-1 position-relative" id="btn-save-config" title="Simpan konfigurasi (Ctrl+S)">
             <i class="bi bi-cloud-arrow-up-fill"></i>
             <span class="d-none d-sm-inline">Save Config</span>
+            <span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-light rounded-circle d-none" id="unsaved-dot" title="Ada perubahan belum disimpan"></span>
         </button>
 
         <button type="button" class="btn btn-sm btn-outline-warning fw-semibold d-inline-flex align-items-center gap-1" id="btn-reset-lab">

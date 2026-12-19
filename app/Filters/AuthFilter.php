@@ -55,7 +55,8 @@ class AuthFilter implements FilterInterface
     {
         $path   = '/' . ltrim($request->getUri()->getPath(), '/');
         $isJson = ($request instanceof \CodeIgniter\HTTP\IncomingRequest && $request->isAJAX())
-            || str_contains($path, '/api/');
+            || preg_match('#(^|/)api/#', $path) === 1
+            || str_ends_with($path, '-ajax');
 
         if ($isJson) {
             return service('response')->setStatusCode(401)->setJSON([

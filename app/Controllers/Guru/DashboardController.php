@@ -351,14 +351,14 @@ class DashboardController extends BaseController
         foreach ($rows as $idx => $r) {
             fputcsv($handle, [
                 $idx + 1,
-                $r['nis_nip'] ?? '-',
-                $r['nama_siswa'],
-                $r['kelas'] ?? '-',
-                $r['judul_lab'],
+                $this->csvSafe((string) ($r['nis_nip'] ?? '-')),
+                $this->csvSafe((string) $r['nama_siswa']),
+                $this->csvSafe((string) ($r['kelas'] ?? '-')),
+                $this->csvSafe((string) $r['judul_lab']),
                 strtoupper((string) $r['status']),
                 $r['skor'] !== null ? $r['skor'] : '',
-                $r['catatan_guru'] ?? '',
-                $r['submitted_at'] ?? '-',
+                $this->csvSafe((string) ($r['catatan_guru'] ?? '')),
+                $this->csvSafe((string) ($r['submitted_at'] ?? '-')),
             ]);
         }
 
@@ -370,6 +370,18 @@ class DashboardController extends BaseController
             ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
             ->setHeader('Content-Disposition', 'attachment; filename="' . $filename . '"')
             ->setBody((string) $csvContent);
+    }
+
+    /**
+     * Cegah CSV Formula Injection saat file dibuka di Microsoft Excel / Calc.
+     */
+    private function csvSafe(string $value): string
+    {
+        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'" . $value;
+        }
+
+        return $value;
     }
 
     public function settings()

@@ -252,9 +252,95 @@ $fwFilter = is_array($fwRaw) && ! array_is_list($fwRaw) ? ($fwRaw['filter'] ?? [
                     </div>
                 </div>
 
-                <!-- 8. Topologi & PC -->
+                <!-- 8. Topologi & PC (Visual Read-Only) -->
                 <div class="tab-pane fade" id="ro-topo">
-                    <pre class="m-0 p-3 bg-dark text-light rounded small" style="max-height: 280px; overflow:auto;"><?= esc(json_encode($parsed['topology'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) ?></pre>
+                    <?php
+                    $topo      = is_array($parsed['topology'] ?? null) ? $parsed['topology'] : [];
+                    $topoNodes = is_array($topo['nodes'] ?? null) ? $topo['nodes'] : [];
+                    $topoLinks = is_array($topo['links'] ?? null) ? $topo['links'] : [];
+                    $topoPcs   = is_array($topo['pcs'] ?? null) ? $topo['pcs'] : [];
+                    $nodeMap   = [];
+                    foreach ($topoNodes as $n) {
+                        if (is_array($n) && ! empty($n['id'])) {
+                            $nodeMap[(string) $n['id']] = $n;
+                        }
+                    }
+                    $iconMap = [
+                        'isp'    => 'bi-cloud-fill text-info',
+                        'router' => 'bi-router-fill text-info',
+                        'switch' => 'bi-hdd-network text-light',
+                        'pc'     => 'bi-pc-display text-warning',
+                        'ap'     => 'bi-wifi text-success',
+                    ];
+                    ?>
+                    <?php if (! empty($topoNodes)): ?>
+                        <div class="rounded overflow-auto mb-3 p-2" style="background:#0f172a;border:1px solid #334155;">
+                            <div style="position:relative;width:720px;height:340px;margin:0 auto;background-image:radial-gradient(rgba(148,163,184,.16) 1px,transparent 1px);background-size:20px 20px;">
+                                <svg viewBox="0 0 720 340" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;">
+                                    <?php foreach ($topoLinks as $l):
+                                        $nA = $nodeMap[(string) ($l['from'] ?? '')] ?? null;
+                                        $nB = $nodeMap[(string) ($l['to'] ?? '')] ?? null;
+                                        if (! $nA || ! $nB) continue;
+                                        $x1 = (int) ($nA['x'] ?? 0) + 75;
+                                        $y1 = (int) ($nA['y'] ?? 0) + 38;
+                                        $x2 = (int) ($nB['x'] ?? 0) + 75;
+                                        $y2 = (int) ($nB['y'] ?? 0) + 38;
+                                        $connected = ! empty($l['connected']);
+                                        $stroke = $connected ? '#22c55e' : '#64748b';
+                                        $dash = $connected ? '' : 'stroke-dasharray="6 5"';
+                                        $mx = ($x1 + $x2) / 2;
+                                        $my = ($y1 + $y2) / 2 - 6;
+                                    ?>
+                                        <line x1="<?= $x1 ?>" y1="<?= $y1 ?>" x2="<?= $x2 ?>" y2="<?= $y2 ?>" stroke="<?= $stroke ?>" stroke-width="3" <?= $dash ?> />
+                                        <text x="<?= $mx ?>" y="<?= $my ?>" text-anchor="middle" fill="#e2e8f0" font-size="10.5" font-family="Consolas,monospace" font-weight="700"><?= esc(($l['fromPort'] ?? '') . ' ↔ ' . ($l['toPort'] ?? '')) ?></text>
+                                    <?php endforeach; ?>
+                                </svg>
+                                <?php foreach ($topoNodes as $n):
+                                    $nType = (string) ($n['type'] ?? 'pc');
+                                    $nId   = (string) ($n['id'] ?? '');
+                                    $icon  = $iconMap[$nType] ?? 'bi-hdd text-light';
+                                    $pcInfo = $topoPcs[$nId] ?? null;
+                                ?>
+                                    <div style="position:absolute;z-index:2;left:<?= (int) ($n['x'] ?? 0) ?>px;top:<?= (int) ($n['y'] ?? 0) ?>px;width:150px;background:#1e293b;border:2px solid #475569;border-radius:10px;padding:8px;text-align:center;color:#f8fafc;">
+                                        <div class="fs-4 lh-1 mb-1"><i class="bi <?= esc($icon) ?>"></i></div>
+                                        <div class="small fw-bold text-truncate"><?= esc($n['label'] ?? $nId) ?></div>
+                                        <?php if ($nType === 'pc' && is_array($pcInfo)): ?>
+                                            <div class="text-info font-monospace" style="font-size:0.68rem;"><?= esc(($pcInfo['ip'] ?? '') ?: 'No IP') ?> (<?= esc(strtoupper((string) ($pcInfo['mode'] ?? 'dhcp'))) ?>)</div>
+                                        <?php elseif ($nType === 'router'): ?>
+                                            <div class="text-white-50" style="font-size:0.68rem;"><?= esc($config['identity'] ?? 'MikroTik') ?></div>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+
+                        <?php if (! empty($topoPcs)): ?>
+                            <div class="table-responsive mb-3">
+                                <table class="table table-sm table-bordered small mb-0">
+                                    <thead class="table-light"><tr><th>PC Client</th><th>Mode</th><th>IP Address</th><th>Mask</th><th>Gateway</th><th>DNS</th></tr></thead>
+                                    <tbody>
+                                        <?php foreach ($topoPcs as $pc): ?>
+                                            <tr>
+                                                <td class="fw-semibold"><?= esc($pc['name'] ?? '-') ?></td>
+                                                <td><span class="badge bg-info text-dark text-uppercase"><?= esc($pc['mode'] ?? '-') ?></span></td>
+                                                <td><code><?= esc(($pc['ip'] ?? '') ?: '-') ?></code></td>
+                                                <td><code><?= esc(($pc['mask'] ?? '') ?: '-') ?></code></td>
+                                                <td><code><?= esc(($pc['gateway'] ?? '') ?: '-') ?></code></td>
+                                                <td><code><?= esc(($pc['dns'] ?? '') ?: '-') ?></code></td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        <?php endif; ?>
+                    <?php else: ?>
+                        <div class="alert alert-light border small mb-3">Tidak ada node topologi visual yang tersimpan.</div>
+                    <?php endif; ?>
+
+                    <details>
+                        <summary class="small text-muted" style="cursor:pointer;">Lihat JSON Mentah Topologi &amp; PC</summary>
+                        <pre class="m-0 mt-2 p-3 bg-dark text-light rounded small" style="max-height: 220px; overflow:auto;"><?= esc(json_encode($parsed['topology'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) ?></pre>
+                    </details>
                 </div>
             </div>
         </div>

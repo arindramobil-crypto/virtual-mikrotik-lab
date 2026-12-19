@@ -17,8 +17,8 @@ final class LabAccessTest extends CIUnitTestCase
     use DatabaseTestTrait;
 
     protected $migrate     = true;
-    protected $migrateOnce = false;
-    protected $refresh     = true;
+    protected $migrateOnce = true;
+    protected $refresh     = false;
     protected $namespace   = 'App';
 
     private int $classA;
@@ -32,6 +32,12 @@ final class LabAccessTest extends CIUnitTestCase
         parent::setUp();
 
         $db = $this->db;
+        $db->query('SET FOREIGN_KEY_CHECKS = 0');
+        foreach (['lab_assignments', 'submissions', 'router_configs', 'labs', 'users', 'classes'] as $table) {
+            $db->table($table)->truncate();
+        }
+        $db->query('SET FOREIGN_KEY_CHECKS = 1');
+
         $db->table('classes')->insert(['nama_kelas' => 'KELAS-A', 'jurusan' => 'TJKT', 'tahun_ajaran' => '2026/2027']);
         $this->classA = (int) $db->insertID();
         $db->table('classes')->insert(['nama_kelas' => 'KELAS-B', 'jurusan' => 'TJKT', 'tahun_ajaran' => '2026/2027']);
