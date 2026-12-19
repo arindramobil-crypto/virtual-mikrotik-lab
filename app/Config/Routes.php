@@ -39,6 +39,8 @@ $routes->group('guru', ['filter' => ['auth', 'role:admin']], static function ($r
     $routes->get('submissions/(:num)', 'Guru\DashboardController::gradeSubmission/$1');
     $routes->post('submissions/(:num)/grade', 'Guru\DashboardController::saveGrade/$1');
     $routes->post('submissions/(:num)/autocheck', 'Guru\DashboardController::runAutoCheck/$1');
+    $routes->get('settings', 'Guru\DashboardController::settings');
+    $routes->post('settings', 'Guru\DashboardController::saveSettings');
 });
 
 // Route khusus Siswa (role: siswa)

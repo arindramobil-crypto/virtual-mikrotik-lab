@@ -4,7 +4,7 @@
 <div class="card bg-dark text-white mb-4 overflow-hidden">
     <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
-            <span class="badge bg-info text-dark mb-2">AIJ SMKN 1 Kemlagi</span>
+            <span class="badge bg-info text-dark mb-2"><?= esc(app_setting('school_name', 'AIJ SMKN 1 Kemlagi')) ?></span>
             <h3 class="fw-bold mb-1">Halo, <?= esc(session()->get('nama')) ?>!</h3>
             <p class="text-white-50 mb-0">
                 NIS: <?= esc(session()->get('nis_nip') ?? '-') ?> &bull; Kelas: <?= esc(session()->get('kelas') ?? '-') ?>

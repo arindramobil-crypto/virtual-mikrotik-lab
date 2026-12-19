@@ -6,6 +6,7 @@ use App\Controllers\BaseController;
 use App\Libraries\AutoGrader;
 use App\Models\LabModel;
 use App\Models\RouterConfigModel;
+use App\Models\SettingModel;
 use App\Models\SubmissionModel;
 use App\Models\UserModel;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -294,6 +295,63 @@ class DashboardController extends BaseController
             ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
             ->setHeader('Content-Disposition', 'attachment; filename="' . $filename . '"')
             ->setBody((string) $csvContent);
+    }
+
+    public function settings()
+    {
+        $settingModel = new SettingModel();
+
+        return view('guru/settings', [
+            'title'    => 'Pengaturan Sekolah & Ikon - ' . app_setting('app_name', 'Virtual MikroTik Lab'),
+            'settings' => $settingModel->getAllSettings(),
+        ]);
+    }
+
+    public function saveSettings()
+    {
+        $rules = [
+            'app_name'    => 'required|min_length[3]|max_length[100]',
+            'school_name' => 'required|min_length[3]|max_length[150]',
+            'school_icon' => 'required|max_length[60]',
+        ];
+
+        $file = $this->request->getFile('school_logo');
+        if ($file && $file->getError() !== UPLOAD_ERR_NO_FILE) {
+            $rules['school_logo'] = 'uploaded[school_logo]|max_size[school_logo,2048]|ext_in[school_logo,png,jpg,jpeg,webp,ico]';
+        }
+
+        if (! $this->validate($rules)) {
+            return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
+        }
+
+        $settingModel = new SettingModel();
+        $iconClean    = preg_replace('/[^a-zA-Z0-9_-]/', '', trim((string) $this->request->getPost('school_icon'))) ?: 'bi-router-fill';
+
+        $settingModel->setSetting('app_name', trim((string) $this->request->getPost('app_name')));
+        $settingModel->setSetting('school_name', trim((string) $this->request->getPost('school_name')));
+        $settingModel->setSetting('school_icon', $iconClean);
+
+        if ($this->request->getPost('remove_logo')) {
+            $oldLogo = app_setting('school_logo', '');
+            if ($oldLogo !== '' && is_file(FCPATH . ltrim($oldLogo, '/'))) {
+                @unlink(FCPATH . ltrim($oldLogo, '/'));
+            }
+            $settingModel->setSetting('school_logo', '');
+        } elseif ($file && $file->isValid() && ! $file->hasMoved()) {
+            $uploadDir = FCPATH . 'uploads' . DIRECTORY_SEPARATOR . 'branding';
+            if (! is_dir($uploadDir)) {
+                mkdir($uploadDir, 0775, true);
+            }
+            $oldLogo = app_setting('school_logo', '');
+            if ($oldLogo !== '' && is_file(FCPATH . ltrim($oldLogo, '/'))) {
+                @unlink(FCPATH . ltrim($oldLogo, '/'));
+            }
+            $newName = 'logo_' . bin2hex(random_bytes(8)) . '.' . $file->getExtension();
+            $file->move($uploadDir, $newName);
+            $settingModel->setSetting('school_logo', 'uploads/branding/' . $newName);
+        }
+
+        return redirect()->to('/guru/settings')->with('success', 'Pengaturan nama sekolah dan ikon berhasil disimpan.');
     }
 
     /**

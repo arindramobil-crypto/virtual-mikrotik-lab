@@ -3,7 +3,10 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= esc($title ?? 'Winbox Workspace - Virtual MikroTik Lab') ?></title>
+    <title><?= esc($title ?? (app_setting('app_name', 'Virtual MikroTik Lab') . ' - ' . app_setting('school_name', 'AIJ SMKN 1 Kemlagi'))) ?></title>
+    <?php $customLogo = app_setting('school_logo', ''); if ($customLogo !== '' && is_file(FCPATH . ltrim($customLogo, '/'))): ?>
+        <link rel="icon" href="<?= esc(base_url($customLogo)) ?>">
+    <?php endif; ?>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="<?= base_url('assets/css/winbox.css') ?>" rel="stylesheet">
@@ -40,7 +43,7 @@ $statusLabel = match ($submissionStatus) {
         </a>
 
         <div class="d-flex align-items-center gap-2 min-w-0">
-            <i class="bi bi-router-fill text-info fs-5 flex-shrink-0"></i>
+            <?= app_brand_icon('text-info fs-5', 24) ?>
             <span class="wb-identity-pill" id="header-router-identity" title="Router Identity">
                 <?= esc($config['identity'] ?? 'MikroTik') ?>
             </span>

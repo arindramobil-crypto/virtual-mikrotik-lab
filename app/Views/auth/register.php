@@ -20,10 +20,10 @@
         <div class="card-body p-4 p-md-5">
             <div class="text-center mb-4">
                 <div class="d-inline-flex align-items-center justify-content-center bg-info bg-opacity-10 text-info rounded-circle mb-2" style="width: 56px; height: 56px;">
-                    <i class="bi bi-person-plus-fill fs-2"></i>
+                    <?= app_brand_icon('fs-2 text-info', 36) ?>
                 </div>
                 <h4 class="fw-bold mb-1">Registrasi Akun Siswa</h4>
-                <p class="text-muted small mb-0">Virtual MikroTik Lab &bull; AIJ SMKN 1 Kemlagi</p>
+                <p class="text-muted small mb-0"><?= esc(app_setting('app_name', 'Virtual MikroTik Lab')) ?> &bull; <?= esc(app_setting('school_name', 'AIJ SMKN 1 Kemlagi')) ?></p>
             </div>
 
             <?= $this->include('partials/alerts') ?>
