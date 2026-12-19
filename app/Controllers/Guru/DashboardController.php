@@ -47,36 +47,69 @@ class DashboardController extends BaseController
         ]);
     }
 
+    public function createLab()
+    {
+        return view('guru/lab_form', [
+            'title' => 'Buat Jobsheet & Desain Topologi - Virtual MikroTik Lab',
+            'lab'   => null,
+        ]);
+    }
+
+    public function editLab(int $id)
+    {
+        $labModel = new LabModel();
+        $lab      = $labModel->find($id);
+        if (! $lab) {
+            return redirect()->to('/guru/labs')->with('error', 'Jobsheet / Lab tidak ditemukan.');
+        }
+
+        return view('guru/lab_form', [
+            'title' => 'Edit Jobsheet & Desain Topologi - Virtual MikroTik Lab',
+            'lab'   => $lab,
+        ]);
+    }
+
     public function storeLab()
     {
         $rules = [
-            'judul'     => 'required|min_length[5]|max_length[200]',
-            'deskripsi' => 'required|min_length[10]',
+            'judul'         => 'required|min_length[5]|max_length[200]',
+            'deskripsi'     => 'required|min_length[10]',
+            'mode_topologi' => 'permit_empty|in_list[terhubung,rakit_sendiri]',
         ];
 
         if (! $this->validate($rules)) {
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
 
-        $topologiInput = trim((string) $this->request->getPost('topologi_json'));
-        if ($topologiInput !== '') {
-            json_decode($topologiInput);
+        $templateInput = trim((string) $this->request->getPost('topologi_template_json'));
+        if ($templateInput !== '') {
+            json_decode($templateInput);
             if (json_last_error() !== JSON_ERROR_NONE) {
-                return redirect()->back()->withInput()->with('error', 'Format Topologi JSON tidak valid.');
+                return redirect()->back()->withInput()->with('error', 'Format Topologi Template JSON tidak valid.');
             }
         } else {
-            $topologiInput = json_encode(['nodes' => [], 'links' => []]);
+            $templateInput = json_encode(['nodes' => [], 'links' => []]);
         }
+
+        $rubrikPost = $this->request->getPost('rubrik');
+        $rubrikJson = is_array($rubrikPost)
+            ? json_encode(array_values($rubrikPost))
+            : json_encode(['identity', 'ip_ether2', 'dhcp_active', 'default_route', 'nat_masquerade', 'simple_queue']);
+
+        $modeTopologi = (string) ($this->request->getPost('mode_topologi') ?: 'terhubung');
 
         $labModel = new LabModel();
         $labModel->insert([
-            'judul'         => trim((string) $this->request->getPost('judul')),
-            'deskripsi'     => trim((string) $this->request->getPost('deskripsi')),
-            'topologi_json' => $topologiInput,
-            'status_aktif'  => $this->request->getPost('status_aktif') ? 1 : 0,
+            'judul'                  => trim((string) $this->request->getPost('judul')),
+            'deskripsi'              => trim((string) $this->request->getPost('deskripsi')),
+            'topologi_json'          => $templateInput,
+            'topologi_template_json' => $templateInput,
+            'mode_topologi'          => $modeTopologi,
+            'rubrik_json'            => $rubrikJson,
+            'status_aktif'           => $this->request->getPost('status_aktif') ? 1 : 0,
         ]);
 
-        return redirect()->to('/guru/labs')->with('success', 'Jobsheet / Modul Lab baru berhasil ditambahkan.');
+        return redirect()->to('/guru/labs')->with('success', 'Jobsheet & desain topologi baru berhasil disimpan.');
     }
 
     public function updateLab(int $id)
@@ -88,32 +121,43 @@ class DashboardController extends BaseController
         }
 
         $rules = [
-            'judul'     => 'required|min_length[5]|max_length[200]',
-            'deskripsi' => 'required|min_length[10]',
+            'judul'         => 'required|min_length[5]|max_length[200]',
+            'deskripsi'     => 'required|min_length[10]',
+            'mode_topologi' => 'permit_empty|in_list[terhubung,rakit_sendiri]',
         ];
 
         if (! $this->validate($rules)) {
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
 
-        $topologiInput = trim((string) $this->request->getPost('topologi_json'));
-        if ($topologiInput !== '') {
-            json_decode($topologiInput);
+        $templateInput = trim((string) $this->request->getPost('topologi_template_json'));
+        if ($templateInput !== '') {
+            json_decode($templateInput);
             if (json_last_error() !== JSON_ERROR_NONE) {
-                return redirect()->back()->withInput()->with('error', 'Format Topologi JSON tidak valid.');
+                return redirect()->back()->withInput()->with('error', 'Format Topologi Template JSON tidak valid.');
             }
         } else {
-            $topologiInput = $lab['topologi_json'] ?: json_encode(['nodes' => [], 'links' => []]);
+            $templateInput = $lab['topologi_template_json'] ?: ($lab['topologi_json'] ?: json_encode(['nodes' => [], 'links' => []]));
         }
 
+        $rubrikPost = $this->request->getPost('rubrik');
+        $rubrikJson = is_array($rubrikPost)
+            ? json_encode(array_values($rubrikPost))
+            : ($lab['rubrik_json'] ?: json_encode(['identity', 'ip_ether2', 'dhcp_active', 'default_route', 'nat_masquerade', 'simple_queue']));
+
+        $modeTopologi = (string) ($this->request->getPost('mode_topologi') ?: ($lab['mode_topologi'] ?: 'terhubung'));
+
         $labModel->update($id, [
-            'judul'         => trim((string) $this->request->getPost('judul')),
-            'deskripsi'     => trim((string) $this->request->getPost('deskripsi')),
-            'topologi_json' => $topologiInput,
-            'status_aktif'  => $this->request->getPost('status_aktif') ? 1 : 0,
+            'judul'                  => trim((string) $this->request->getPost('judul')),
+            'deskripsi'              => trim((string) $this->request->getPost('deskripsi')),
+            'topologi_json'          => $templateInput,
+            'topologi_template_json' => $templateInput,
+            'mode_topologi'          => $modeTopologi,
+            'rubrik_json'            => $rubrikJson,
+            'status_aktif'           => $this->request->getPost('status_aktif') ? 1 : 0,
         ]);
 
-        return redirect()->to('/guru/labs')->with('success', 'Jobsheet / Lab berhasil diperbarui.');
+        return redirect()->to('/guru/labs')->with('success', 'Jobsheet & desain topologi berhasil diperbarui.');
     }
 
     public function toggleLab(int $id)

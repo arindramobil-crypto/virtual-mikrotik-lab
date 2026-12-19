@@ -16,6 +16,9 @@ class LabModel extends Model
         'judul',
         'deskripsi',
         'topologi_json',
+        'topologi_template_json',
+        'mode_topologi',
+        'rubrik_json',
         'status_aktif',
     ];
 

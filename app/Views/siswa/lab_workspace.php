@@ -254,10 +254,12 @@ $sidebarMenuHtml = ob_get_clean();
 <script>
 window.WINBOX_BOOT = {
     lab: <?= json_encode([
-        'id'            => (int) $lab['id'],
-        'judul'         => $lab['judul'],
-        'deskripsi'     => $lab['deskripsi'],
-        'topologi_json' => $lab['topologi_json'],
+        'id'                     => (int) $lab['id'],
+        'judul'                  => $lab['judul'],
+        'deskripsi'              => $lab['deskripsi'],
+        'topologi_json'          => $lab['topologi_json'],
+        'topologi_template_json' => $lab['topologi_template_json'] ?? null,
+        'mode_topologi'          => $lab['mode_topologi'] ?? 'terhubung',
     ], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>,
     student: <?= json_encode([
         'nama'     => session()->get('nama'),

@@ -6,9 +6,9 @@
         <h3 class="fw-bold mb-1">Kelola Jobsheet / Lab AIJ</h3>
         <p class="text-muted mb-0">Tambah, edit, aktifkan/nonaktifkan, atau hapus modul praktikum Virtual MikroTik.</p>
     </div>
-    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addLabModal">
-        <i class="bi bi-plus-lg me-1"></i>Tambah Jobsheet Baru
-    </button>
+    <a href="<?= site_url('guru/labs/create') ?>" class="btn btn-primary fw-semibold">
+        <i class="bi bi-plus-lg me-1"></i>Buat Jobsheet &amp; Desain Topologi
+    </a>
 </div>
 
 <div class="row g-3">
@@ -29,19 +29,16 @@
                         </div>
                         <p class="card-text text-muted small flex-grow-1"><?= nl2br(esc($lab['deskripsi'])) ?></p>
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
-                            <span class="small text-muted">ID Lab: #<?= (int) $lab['id'] ?></span>
+                            <div class="d-flex align-items-center gap-1 small text-muted">
+                                <span>Lab #<?= (int) $lab['id'] ?></span>
+                                <span class="badge <?= ($lab['mode_topologi'] ?? 'terhubung') === 'rakit_sendiri' ? 'bg-warning text-dark' : 'bg-info text-dark' ?>">
+                                    <?= ($lab['mode_topologi'] ?? 'terhubung') === 'rakit_sendiri' ? 'Rakit Sendiri' : 'Terhubung' ?>
+                                </span>
+                            </div>
                             <div class="d-flex flex-wrap gap-1">
-                                <button type="button"
-                                    class="btn btn-sm btn-outline-primary btn-edit-lab"
-                                    data-id="<?= (int) $lab['id'] ?>"
-                                    data-judul="<?= esc($lab['judul'], 'attr') ?>"
-                                    data-deskripsi="<?= esc($lab['deskripsi'], 'attr') ?>"
-                                    data-topologi="<?= esc($lab['topologi_json'] ?? '{}', 'attr') ?>"
-                                    data-aktif="<?= (int) $lab['status_aktif'] ?>"
-                                    data-bs-toggle="modal"
-                                    data-bs-target="#editLabModal">
-                                    <i class="bi bi-pencil-square me-1"></i>Edit
-                                </button>
+                                <a href="<?= site_url('guru/labs/' . $lab['id'] . '/edit') ?>" class="btn btn-sm btn-outline-primary">
+                                    <i class="bi bi-diagram-3 me-1"></i>Edit &amp; Topologi
+                                </a>
                                 <form action="<?= site_url('guru/labs/' . $lab['id'] . '/toggle') ?>" method="post" class="m-0">
                                     <?= csrf_field() ?>
                                     <button type="submit" class="btn btn-sm <?= $lab['status_aktif'] ? 'btn-outline-secondary' : 'btn-outline-success' ?>">

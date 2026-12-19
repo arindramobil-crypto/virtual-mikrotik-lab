@@ -50,7 +50,7 @@ class DashboardController extends BaseController
         $submission = $submissionModel->getByUserAndLab($userId, $labId);
 
         if (! $config) {
-            $config = $this->getDefaultConfig();
+            $config = $this->getDefaultConfig($lab);
         }
 
         return view('siswa/lab_workspace', [
@@ -138,7 +138,7 @@ class DashboardController extends BaseController
             ]);
         }
 
-        $default               = $this->getDefaultConfig();
+        $default               = $this->getDefaultConfig($lab);
         $default['user_id']    = $userId;
         $default['lab_id']     = $labId;
         $default['updated_at'] = date('Y-m-d H:i:s');
@@ -219,8 +219,9 @@ class DashboardController extends BaseController
         $this->persistConfig($userId, $labId, $configData);
 
         $targetStatus = $isSubmit ? 'selesai' : 'draft';
+        $rubrikKeys   = json_decode((string) ($lab['rubrik_json'] ?? ''), true);
         $autoResult   = $isSubmit
-            ? AutoGrader::evaluate($configData, (string) (session()->get('username') ?: ''))
+            ? AutoGrader::evaluate($configData, (string) (session()->get('username') ?: ''), is_array($rubrikKeys) ? $rubrikKeys : null)
             : null;
         $sub          = $this->upsertSubmission($userId, $labId, $targetStatus, false, $autoResult);
 
@@ -287,10 +288,10 @@ class DashboardController extends BaseController
         return $subData;
     }
 
-    private function getDefaultConfig(): array
+    private function getDefaultConfig(?array $lab = null): array
     {
         $username = (string) (session()->get('username') ?: 'MikroTik');
-        $defaults = RouterConfigValidator::defaultConfig($username);
+        $defaults = RouterConfigValidator::defaultConfig($username, $lab);
 
         return [
             'identity'          => $defaults['identity'],

@@ -30,7 +30,9 @@ $routes->post('logout', 'AuthController::logout', ['filter' => 'auth']);
 $routes->group('guru', ['filter' => ['auth', 'role:admin']], static function ($routes) {
     $routes->get('dashboard', 'Guru\DashboardController::index');
     $routes->get('labs', 'Guru\DashboardController::labs');
+    $routes->get('labs/create', 'Guru\DashboardController::createLab');
     $routes->post('labs', 'Guru\DashboardController::storeLab');
+    $routes->get('labs/(:num)/edit', 'Guru\DashboardController::editLab/$1');
     $routes->post('labs/(:num)/update', 'Guru\DashboardController::updateLab/$1');
     $routes->post('labs/(:num)/toggle', 'Guru\DashboardController::toggleLab/$1');
     $routes->post('labs/(:num)/delete', 'Guru\DashboardController::deleteLab/$1');

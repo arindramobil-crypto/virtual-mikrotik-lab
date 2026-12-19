@@ -245,27 +245,53 @@
     }
 
     function normalizeTopology(raw) {
-        const defaultCables = [
-            { id: 'isp-ether1', fromNode: 'isp', fromPort: 'wan', toNode: 'router', toPort: 'ether1', connected: false },
-            { id: 'ether2-pc1', fromNode: 'router', fromPort: 'ether2', toNode: 'pc1', toPort: 'eth0', connected: false },
-            { id: 'ether3-pc2', fromNode: 'router', fromPort: 'ether3', toNode: 'pc2', toPort: 'eth0', connected: false },
-        ];
-        const defaultPcs = {
-            pc1: { name: 'PC Client 1', mode: 'dhcp', ip: '', mask: '', gateway: '', dns: '', mac: '08:00:27:AA:10:01' },
-            pc2: { name: 'PC Client 2', mode: 'static', ip: '', mask: '255.255.255.0', gateway: '', dns: '8.8.8.8', mac: '08:00:27:AA:10:02' },
-        };
-        if (!raw || typeof raw !== 'object') {
-            return { cables: defaultCables, pcs: defaultPcs };
-        }
-        const cables = defaultCables.map((def) => {
-            const match = Array.isArray(raw.cables) ? raw.cables.find((c) => c.id === def.id) : null;
-            return match ? { ...def, connected: Boolean(match.connected) } : def;
+        const labTpl = parseJsonSafe(BOOT.lab?.topologi_template_json, null);
+        const mode = raw?.mode || BOOT.lab?.mode_topologi || 'terhubung';
+
+        const defaultNodes = (Array.isArray(labTpl?.nodes) && labTpl.nodes.length)
+            ? labTpl.nodes
+            : [
+                { id: 'isp-1', type: 'isp', label: 'Cloud / NAT ISP', x: 24, y: 115 },
+                { id: 'router-1', type: 'router', label: 'Router MikroTik', x: 260, y: 105 },
+                { id: 'pc-1', type: 'pc', label: 'PC Client 1', x: 520, y: 30 },
+                { id: 'pc-2', type: 'pc', label: 'PC Client 2', x: 520, y: 195 },
+            ];
+
+        const defaultLinks = (Array.isArray(labTpl?.links) && labTpl.links.length)
+            ? labTpl.links.map((l, i) => ({
+                id: l.id || `link-${i + 1}`,
+                from: l.from,
+                fromPort: l.fromPort || 'eth0',
+                to: l.to,
+                toPort: l.toPort || 'eth0',
+                connected: mode === 'rakit_sendiri' ? false : (l.connected !== undefined ? Boolean(l.connected) : true),
+            }))
+            : [
+                { id: 'link-1', from: 'isp-1', fromPort: 'wan', to: 'router-1', toPort: 'ether1', connected: mode !== 'rakit_sendiri' },
+                { id: 'link-2', from: 'router-1', fromPort: 'ether2', to: 'pc-1', toPort: 'eth0', connected: mode !== 'rakit_sendiri' },
+                { id: 'link-3', from: 'router-1', fromPort: 'ether3', to: 'pc-2', toPort: 'eth0', connected: mode !== 'rakit_sendiri' },
+            ];
+
+        const nodes = (Array.isArray(raw?.nodes) && raw.nodes.length) ? raw.nodes : defaultNodes;
+        const links = Array.isArray(raw?.links) ? raw.links : defaultLinks;
+
+        const pcs = {};
+        let pcIdx = 0;
+        nodes.filter((n) => n.type === 'pc').forEach((n) => {
+            pcIdx += 1;
+            const savedPc = raw?.pcs?.[n.id] || (pcIdx === 1 ? raw?.pcs?.pc1 : pcIdx === 2 ? raw?.pcs?.pc2 : null) || {};
+            pcs[n.id] = {
+                name: savedPc.name || n.label || `PC Client ${pcIdx}`,
+                mode: savedPc.mode || (pcIdx === 1 ? 'dhcp' : 'static'),
+                ip: savedPc.ip || '',
+                mask: savedPc.mask || (pcIdx === 1 ? '' : '255.255.255.0'),
+                gateway: savedPc.gateway || '',
+                dns: savedPc.dns || (pcIdx === 1 ? '' : '8.8.8.8'),
+                mac: savedPc.mac || `08:00:27:AA:10:0${pcIdx}`,
+            };
         });
-        const pcs = {
-            pc1: { ...defaultPcs.pc1, ...(raw.pcs?.pc1 || {}) },
-            pc2: { ...defaultPcs.pc2, ...(raw.pcs?.pc2 || {}) },
-        };
-        return { cables, pcs };
+
+        return { mode, nodes, links, pcs };
     }
 
     function prefixToMask(prefix) {
@@ -705,15 +731,19 @@
         if (!win) return;
         const bodyEl = win.el.querySelector('.wb-win-body');
 
+        if (key.startsWith('pc-win:')) {
+            renderPcClient(bodyEl, key, key.slice(7));
+            return;
+        }
         switch (key) {
             case 'topology':
                 renderTopology(bodyEl, key);
                 break;
             case 'pc-client-1':
-                renderPcClient(bodyEl, key, 'pc1');
+                renderPcClient(bodyEl, key, Object.keys(state.topology.pcs)[0] || 'pc-1');
                 break;
             case 'pc-client-2':
-                renderPcClient(bodyEl, key, 'pc2');
+                renderPcClient(bodyEl, key, Object.keys(state.topology.pcs)[1] || 'pc-2');
                 break;
             case 'lab-info':
                 renderLabInfo(bodyEl);
@@ -2015,8 +2045,8 @@
             return { ok: false, resolvedIp, reason: 'belum ada IP Address aktif di Router' };
         }
 
-        // 1. Cek jika target adalah IP PC Client 1 atau PC Client 2
-        for (const pcKey of ['pc1', 'pc2']) {
+        // 1. Cek jika target adalah IP PC Client
+        for (const pcKey of Object.keys(state.topology.pcs || {})) {
             const pc = state.topology.pcs[pcKey];
             if (pc?.ip && pc.ip === resolvedIp) {
                 const { cable, port } = getPcCableAndPort(pcKey);
@@ -2107,10 +2137,12 @@
             b.addEventListener('click', () => { targetIn.value = b.dataset.quickPing; });
         });
         bodyEl.querySelector('#btnPingPc1')?.addEventListener('click', () => {
-            targetIn.value = state.topology.pcs.pc1.ip || '192.168.10.10';
+            const firstPc = Object.values(state.topology.pcs || {})[0];
+            targetIn.value = firstPc?.ip || '192.168.10.10';
         });
         bodyEl.querySelector('#btnPingPc2')?.addEventListener('click', () => {
-            targetIn.value = state.topology.pcs.pc2.ip || '192.168.20.10';
+            const secondPc = Object.values(state.topology.pcs || {})[1];
+            targetIn.value = secondPc?.ip || '192.168.20.10';
         });
 
         bodyEl.querySelector('#pingToolForm')?.addEventListener('submit', (e) => {
@@ -2254,13 +2286,47 @@
         return state.ipAddresses.find((a) => !a.disabled && a.interface === iface.name) || null;
     }
 
-    function getCableById(id) {
-        return state.topology.cables.find((c) => c.id === id);
+    function openPcWindow(pcId) {
+        const pc = state.topology.pcs[pcId];
+        if (!pc) return;
+        const winKey = `pc-win:${pcId}`;
+        if (!WINDOW_DEFS[winKey]) {
+            WINDOW_DEFS[winKey] = { title: `Mini ${pc.name}`, icon: 'bi-pc-display', w: 540, h: 400 };
+        }
+        openWindow(winKey);
     }
 
-    function getPcCableAndPort(pcKey) {
-        if (pcKey === 'pc1') return { cable: getCableById('ether2-pc1'), port: 'ether2' };
-        return { cable: getCableById('ether3-pc2'), port: 'ether3' };
+    function getCableById(id) {
+        return (state.topology.links || []).find((c) => c.id === id);
+    }
+
+    function getIspCable() {
+        return (state.topology.links || []).find((l) => {
+            const nA = state.topology.nodes.find((n) => n.id === l.from);
+            const nB = state.topology.nodes.find((n) => n.id === l.to);
+            return (nA?.type === 'isp' && nB?.type === 'router') || (nB?.type === 'isp' && nA?.type === 'router');
+        }) || null;
+    }
+
+    function getPcCableAndPort(pcId) {
+        const links = state.topology.links || [];
+        const direct = links.find((l) => l.from === pcId || l.to === pcId);
+        if (!direct) return { cable: null, port: 'ether2' };
+        const otherId = direct.from === pcId ? direct.to : direct.from;
+        const otherNode = state.topology.nodes.find((n) => n.id === otherId);
+        if (otherNode?.type === 'router') {
+            const rPort = direct.from === otherId ? direct.fromPort : direct.toPort;
+            return { cable: direct, port: rPort || 'ether2' };
+        }
+        // Jika PC lewat Switch / AP, cari kabel Switch/AP -> Router
+        if (otherNode && (otherNode.type === 'switch' || otherNode.type === 'ap')) {
+            const uplink = links.find((l) => (l.from === otherId || l.to === otherId) && l.id !== direct.id);
+            if (uplink && uplink.connected && direct.connected) {
+                const rPort = uplink.from === otherId ? uplink.toPort : uplink.fromPort;
+                return { cable: direct, port: rPort || 'ether2' };
+            }
+        }
+        return { cable: direct, port: 'ether2' };
     }
 
     function syncPcDhcp(pcKey) {
@@ -2338,26 +2404,38 @@
     }
 
     function syncAllPcDhcp() {
-        syncPcDhcp('pc1');
-        syncPcDhcp('pc2');
+        Object.keys(state.topology.pcs || {}).forEach((pcId) => syncPcDhcp(pcId));
     }
 
     function getCableStatus(cableId) {
         const cable = getCableById(cableId);
         if (!cable || !cable.connected) return 'gray';
 
-        if (cableId === 'isp-ether1') {
-            const wanIp = getActiveRouterIpForPort('ether1');
+        const nA = state.topology.nodes.find((n) => n.id === cable.from);
+        const nB = state.topology.nodes.find((n) => n.id === cable.to);
+        if (!nA || !nB) return 'yellow';
+
+        if ((nA.type === 'isp' && nB.type === 'router') || (nB.type === 'isp' && nA.type === 'router')) {
+            const rPort = nA.type === 'router' ? cable.fromPort : cable.toPort;
+            const wanIp = getActiveRouterIpForPort(rPort || 'ether1');
             return wanIp ? 'green' : 'yellow';
         }
 
-        const pcKey = cableId === 'ether2-pc1' ? 'pc1' : 'pc2';
-        const port = cableId === 'ether2-pc1' ? 'ether2' : 'ether3';
-        const lanIp = getActiveRouterIpForPort(port);
-        const pc = state.topology.pcs[pcKey];
+        const pcNode = nA.type === 'pc' ? nA : (nB.type === 'pc' ? nB : null);
+        if (pcNode) {
+            const { port } = getPcCableAndPort(pcNode.id);
+            const lanIp = getActiveRouterIpForPort(port);
+            const pc = state.topology.pcs[pcNode.id];
+            if (lanIp && pc?.ip && ipToInt(pc.ip) !== null && cidrContains(lanIp.address, pc.ip)) {
+                return 'green';
+            }
+            return 'yellow';
+        }
 
-        if (lanIp && pc?.ip && ipToInt(pc.ip) !== null && cidrContains(lanIp.address, pc.ip)) {
-            return 'green';
+        const rNode = nA.type === 'router' ? nA : (nB.type === 'router' ? nB : null);
+        if (rNode) {
+            const rPort = nA.type === 'router' ? cable.fromPort : cable.toPort;
+            return getActiveRouterIpForPort(rPort) ? 'green' : 'yellow';
         }
         return 'yellow';
     }
@@ -2370,74 +2448,116 @@
         refreshAllOpenWindows();
     }
 
-    function handlePortClick(node, port) {
+    function handleNodeConnectClick(nodeId) {
         if (!selectedPort) {
-            selectedPort = { node, port };
+            selectedPort = { node: nodeId };
             renderWindowContent('topology');
             return;
         }
-        if (selectedPort.node === node && selectedPort.port === port) {
+        if (selectedPort.node === nodeId) {
             selectedPort = null;
             renderWindowContent('topology');
             return;
         }
-
-        const a = `${selectedPort.node}:${selectedPort.port}`;
-        const b = `${node}:${port}`;
-        const pair = [a, b].sort().join('|');
-
-        const validPairs = {
-            'isp:wan|router:ether1': 'isp-ether1',
-            'pc1:eth0|router:ether2': 'ether2-pc1',
-            'pc2:eth0|router:ether3': 'ether3-pc2',
-        };
-
-        const cableId = validPairs[pair];
+        const match = (state.topology.links || []).find((l) =>
+            (l.from === selectedPort.node && l.to === nodeId) || (l.from === nodeId && l.to === selectedPort.node)
+        );
         selectedPort = null;
-        if (cableId) {
-            toggleCable(cableId);
-            const c = getCableById(cableId);
-            showToast(c.connected ? `Kabel ${cableId} berhasil disambungkan!` : `Kabel ${cableId} diputus.`, c.connected ? 'success' : 'warning');
+        if (match) {
+            toggleCable(match.id);
+            showToast(match.connected ? `Kabel ${match.fromPort} ↔ ${match.toPort} disambungkan!` : `Kabel ${match.fromPort} ↔ ${match.toPort} diputus.`, match.connected ? 'success' : 'warning');
         } else {
-            showToast('Pasangan port tidak cocok. Gunakan: Cloud↔ether1, ether2↔PC1, atau ether3↔PC2.', 'warning');
+            showToast('Tidak ada jalur kabel yang didefinisikan antara 2 perangkat tersebut pada jobsheet ini.', 'warning');
             renderWindowContent('topology');
         }
     }
 
     function renderTopology(bodyEl) {
         syncAllPcDhcp();
-        const stIsp = getCableStatus('isp-ether1');
-        const stPc1 = getCableStatus('ether2-pc1');
-        const stPc2 = getCableStatus('ether3-pc2');
-
-        const cIsp = getCableById('isp-ether1');
-        const cPc1 = getCableById('ether2-pc1');
-        const cPc2 = getCableById('ether3-pc2');
-
-        const pc1 = state.topology.pcs.pc1;
-        const pc2 = state.topology.pcs.pc2;
-
-        const eth1Ip = getActiveRouterIpForPort('ether1')?.address || 'Belum ada IP';
-        const eth2Ip = getActiveRouterIpForPort('ether2')?.address || 'Belum ada IP';
-        const eth3Ip = getActiveRouterIpForPort('ether3')?.address || 'Belum ada IP';
-
-        const isSel = (n, p) => selectedPort && selectedPort.node === n && selectedPort.port === p ? 'port-selected' : '';
+        const nodes = state.topology.nodes || [];
+        const links = state.topology.links || [];
         const dotCls = (st) => st === 'green' ? 'dot-green' : st === 'yellow' ? 'dot-yellow' : '';
+
+        const TYPE_ICON = {
+            isp:    'bi-cloud-fill text-info',
+            router: 'bi-router-fill text-info',
+            switch: 'bi-hdd-network text-light',
+            pc:     'bi-pc-display text-warning',
+            ap:     'bi-wifi text-success',
+        };
+
+        const quickBtnsHtml = links.map((l) => {
+            const nA = nodes.find((n) => n.id === l.from);
+            const nB = nodes.find((n) => n.id === l.to);
+            return `
+                <button type="button" class="btn btn-sm py-0 px-2 ${l.connected ? 'btn-success' : 'btn-outline-secondary text-light'}" data-quick-cable="${esc(l.id)}">
+                    ${esc(nA?.label || l.from)} &harr; ${esc(nB?.label || l.to)}
+                </button>
+            `;
+        }).join('');
+
+        const svgLinesHtml = links.map((l) => {
+            const nA = nodes.find((n) => n.id === l.from);
+            const nB = nodes.find((n) => n.id === l.to);
+            if (!nA || !nB) return '';
+            const st = getCableStatus(l.id);
+            const x1 = Number(nA.x) + 78;
+            const y1 = Number(nA.y) + 46;
+            const x2 = Number(nB.x) + 78;
+            const y2 = Number(nB.y) + 46;
+            const mx = (x1 + x2) / 2;
+            const my = (y1 + y2) / 2 - 8;
+            return `
+                <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="wb-cable-line wb-cable-${st}" data-svg-cable="${esc(l.id)}"></line>
+                <text x="${mx}" y="${my}" text-anchor="middle" class="wb-cable-label">${esc(l.fromPort)} ↔ ${esc(l.toPort)}</text>
+            `;
+        }).join('');
+
+        const nodesHtml = nodes.map((n) => {
+            const iconCls = TYPE_ICON[n.type] || TYPE_ICON.pc;
+            const isSel = selectedPort && selectedPort.node === n.id ? 'port-selected' : '';
+            const attached = links.filter((l) => l.from === n.id || l.to === n.id);
+            const bestStatus = attached.some((l) => getCableStatus(l.id) === 'green')
+                ? 'green'
+                : (attached.some((l) => getCableStatus(l.id) === 'yellow') ? 'yellow' : 'gray');
+
+            let subtitle = '';
+            if (n.type === 'router') {
+                const e1 = getActiveRouterIpForPort('ether1')?.address || '-';
+                const e2 = getActiveRouterIpForPort('ether2')?.address || '-';
+                subtitle = `e1: ${esc(e1)}<br>e2: ${esc(e2)}`;
+            } else if (n.type === 'pc') {
+                const pc = state.topology.pcs[n.id];
+                subtitle = `<span class="text-info font-monospace">${esc(pc?.ip || 'No IP')} (${(pc?.mode || 'dhcp').toUpperCase()})</span>`;
+            } else if (n.type === 'isp') {
+                subtitle = 'Internet / 8.8.8.8';
+            } else {
+                subtitle = esc(n.type.toUpperCase());
+            }
+
+            const titleText = n.type === 'router' ? state.identity : n.label;
+
+            return `
+                <div class="wb-node" style="left:${Number(n.x)}px;top:${Number(n.y)}px;width:156px;${n.type === 'pc' ? 'cursor:pointer;' : ''}" ${n.type === 'pc' ? `data-open-pc-id="${esc(n.id)}"` : ''}>
+                    <div class="wb-node-icon"><i class="bi ${iconCls}"></i></div>
+                    <div class="fw-bold small text-white text-truncate" title="${esc(titleText)}">${esc(titleText)}</div>
+                    <div class="text-white-50" style="font-size:0.68rem;">${subtitle}</div>
+                    <div class="wb-port-list">
+                        <button type="button" class="wb-port-btn ${isSel}" data-connect-node="${esc(n.id)}" title="Klik 2 perangkat untuk sambung/putus kabel">
+                            <span class="wb-port-dot ${dotCls(bestStatus)}"></span>Kabel
+                        </button>
+                        ${n.type === 'pc' ? '<span class="badge bg-primary" style="font-size:0.66rem;">Buka PC</span>' : ''}
+                    </div>
+                </div>
+            `;
+        }).join('');
 
         bodyEl.innerHTML = `
             <div class="wb-topo-wrap">
                 <div class="wb-topo-toolbar">
                     <div class="d-flex flex-wrap align-items-center gap-1">
-                        <span class="small text-info fw-semibold me-1"><i class="bi bi-plug-fill me-1"></i>Koneksi Cepat:</span>
-                        <button type="button" class="btn btn-xs btn-sm py-0 px-2 ${cIsp.connected ? 'btn-success' : 'btn-outline-secondary text-light'}" data-quick-cable="isp-ether1">
-                            Cloud &harr; ether1
-                        </button>
-                        <button type="button" class="btn btn-xs btn-sm py-0 px-2 ${cPc1.connected ? 'btn-success' : 'btn-outline-secondary text-light'}" data-quick-cable="ether2-pc1">
-                            ether2 &harr; PC 1
-                        </button>
-                        <button type="button" class="btn btn-xs btn-sm py-0 px-2 ${cPc2.connected ? 'btn-success' : 'btn-outline-secondary text-light'}" data-quick-cable="ether3-pc2">
-                            ether3 &harr; PC 2
-                        </button>
+                        <span class="small text-info fw-semibold me-1"><i class="bi bi-plug-fill me-1"></i>Kabel:</span>
+                        ${quickBtnsHtml || '<span class="small text-muted">Tidak ada kabel</span>'}
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-1">
                         <div class="btn-group btn-group-sm" role="group" title="Zoom Topologi">
@@ -2455,81 +2575,12 @@
                 </div>
 
                 <div class="wb-topo-stage ${topoCollapsed ? 'is-collapsed' : ''}" id="wbTopoStage">
-                    <div class="wb-topo-zoom-shell" id="wbTopoZoomShell" style="width:${Math.round(720 * topoZoom)}px;height:${Math.round(310 * topoZoom)}px;">
-                    <div class="wb-topo-board" id="wbTopoBoard" style="transform:scale(${topoZoom});">
-                        <svg class="wb-topo-svg" viewBox="0 0 720 310" preserveAspectRatio="none">
-                            <!-- Cloud/NAT <-> Router ether1 -->
-                            <path d="M 171 148 L 255 148" class="wb-cable-line wb-cable-${stIsp}" data-svg-cable="isp-ether1"></path>
-                            <text x="192" y="139" class="wb-cable-label">ether1</text>
-
-                            <!-- Router ether2 <-> PC 1 -->
-                            <path d="M 450 132 C 495 132, 485 78, 529 78" class="wb-cable-line wb-cable-${stPc1}" data-svg-cable="ether2-pc1"></path>
-                            <text x="466" y="88" class="wb-cable-label">ether2</text>
-
-                            <!-- Router ether3 <-> PC 2 -->
-                            <path d="M 450 165 C 495 165, 485 232, 529 232" class="wb-cable-line wb-cable-${stPc2}" data-svg-cable="ether3-pc2"></path>
-                            <text x="466" y="226" class="wb-cable-label">ether3</text>
+                    <div class="wb-topo-zoom-shell" id="wbTopoZoomShell" style="width:${Math.round(720 * topoZoom)}px;height:${Math.round(340 * topoZoom)}px;">
+                    <div class="wb-topo-board" id="wbTopoBoard" style="height:340px;transform:scale(${topoZoom});">
+                        <svg class="wb-topo-svg" viewBox="0 0 720 340" preserveAspectRatio="none">
+                            ${svgLinesHtml}
                         </svg>
-
-                        <!-- Node 1: Cloud/NAT ISP -->
-                        <div class="wb-node wb-node-isp">
-                            <div class="wb-node-icon text-info"><i class="bi bi-cloud-fill"></i></div>
-                            <div class="fw-bold small text-white">Cloud / NAT ISP</div>
-                            <div class="text-white-50" style="font-size:0.7rem;">Internet / 8.8.8.8</div>
-                            <div class="wb-port-list">
-                                <button type="button" class="wb-port-btn ${isSel('isp', 'wan')}" data-port-node="isp" data-port-name="wan" title="Klik untuk sambung/putus kabel ke ether1">
-                                    <span class="wb-port-dot ${dotCls(stIsp)}"></span>NAT-WAN
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Node 2: Router MikroTik -->
-                        <div class="wb-node wb-node-router">
-                            <div class="wb-node-icon text-info"><i class="bi bi-router-fill"></i></div>
-                            <div class="fw-bold small text-white">${esc(state.identity)}</div>
-                            <div class="text-white-50" style="font-size:0.68rem;">
-                                e1: ${esc(eth1Ip)}<br>
-                                e2: ${esc(eth2Ip)}<br>
-                                e3: ${esc(eth3Ip)}
-                            </div>
-                            <div class="wb-port-list">
-                                <button type="button" class="wb-port-btn ${isSel('router', 'ether1')}" data-port-node="router" data-port-name="ether1">
-                                    <span class="wb-port-dot ${dotCls(stIsp)}"></span>ether1
-                                </button>
-                                <button type="button" class="wb-port-btn ${isSel('router', 'ether2')}" data-port-node="router" data-port-name="ether2">
-                                    <span class="wb-port-dot ${dotCls(stPc1)}"></span>ether2
-                                </button>
-                                <button type="button" class="wb-port-btn ${isSel('router', 'ether3')}" data-port-node="router" data-port-name="ether3">
-                                    <span class="wb-port-dot ${dotCls(stPc2)}"></span>ether3
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Node 3: PC Client 1 -->
-                        <div class="wb-node wb-node-pc1" data-open-pc="pc-client-1" title="Klik untuk membuka Panel Mini PC Client 1">
-                            <div class="wb-node-icon text-warning"><i class="bi bi-pc-display"></i></div>
-                            <div class="fw-bold small text-white">PC Client 1</div>
-                            <div class="text-info font-monospace" style="font-size:0.7rem;">${esc(pc1.ip || 'No IP')} (${pc1.mode.toUpperCase()})</div>
-                            <div class="wb-port-list">
-                                <button type="button" class="wb-port-btn ${isSel('pc1', 'eth0')}" data-port-node="pc1" data-port-name="eth0">
-                                    <span class="wb-port-dot ${dotCls(stPc1)}"></span>LAN
-                                </button>
-                                <span class="badge bg-primary" style="font-size:0.66rem;">Buka PC</span>
-                            </div>
-                        </div>
-
-                        <!-- Node 4: PC Client 2 -->
-                        <div class="wb-node wb-node-pc2" data-open-pc="pc-client-2" title="Klik untuk membuka Panel Mini PC Client 2">
-                            <div class="wb-node-icon text-warning"><i class="bi bi-pc-display"></i></div>
-                            <div class="fw-bold small text-white">PC Client 2</div>
-                            <div class="text-info font-monospace" style="font-size:0.7rem;">${esc(pc2.ip || 'No IP')} (${pc2.mode.toUpperCase()})</div>
-                            <div class="wb-port-list">
-                                <button type="button" class="wb-port-btn ${isSel('pc2', 'eth0')}" data-port-node="pc2" data-port-name="eth0">
-                                    <span class="wb-port-dot ${dotCls(stPc2)}"></span>LAN
-                                </button>
-                                <span class="badge bg-primary" style="font-size:0.66rem;">Buka PC</span>
-                            </div>
-                        </div>
+                        ${nodesHtml}
                     </div>
                     </div>
                 </div>
@@ -2537,10 +2588,10 @@
                 <div class="wb-topo-legend">
                     <div class="d-flex flex-wrap align-items-center gap-3">
                         <span><span class="wb-port-dot me-1"></span>Abu-abu: Belum tersambung</span>
-                        <span><span class="wb-port-dot dot-yellow me-1"></span>Kuning: Tersambung fisik (belum IP)</span>
+                        <span><span class="wb-port-dot dot-yellow me-1"></span>Kuning: Tersambung fisik</span>
                         <span><span class="wb-port-dot dot-green me-1"></span>Hijau: Terhubung &amp; Aktif</span>
                     </div>
-                    <span class="text-info">${selectedPort ? `Pilih port tujuan untuk ${selectedPort.node}:${selectedPort.port}...` : 'Geser kanvas untuk pan &bull; Klik port sambung kabel &bull; Klik PC buka CMD'}</span>
+                    <span class="text-info">${selectedPort ? 'Pilih perangkat tujuan untuk sambung/putus kabel...' : 'Mode: ' + (state.topology.mode === 'rakit_sendiri' ? 'Rakit Sendiri' : 'Terhubung') + ' &bull; Klik PC untuk buka CMD/IP'}</span>
                 </div>
             </div>
         `;
@@ -2553,7 +2604,7 @@
             const fitBtn = bodyEl.querySelector('#btn-topo-zoom-fit');
             if (shell) {
                 shell.style.width = `${Math.round(720 * topoZoom)}px`;
-                shell.style.height = `${Math.round(310 * topoZoom)}px`;
+                shell.style.height = `${Math.round(340 * topoZoom)}px`;
             }
             if (board) board.style.transform = `scale(${topoZoom})`;
             if (fitBtn) fitBtn.textContent = `${Math.round(topoZoom * 100)}%`;
@@ -2607,34 +2658,31 @@
             btn.addEventListener('click', () => toggleCable(btn.dataset.quickCable));
         });
         bodyEl.querySelector('#btn-connect-all')?.addEventListener('click', () => {
-            state.topology.cables.forEach((c) => { c.connected = true; });
+            (state.topology.links || []).forEach((c) => { c.connected = true; });
             syncAllPcDhcp();
             refreshAllOpenWindows();
             showToast('Semua kabel topologi berhasil disambungkan.');
         });
         bodyEl.querySelector('#btn-disconnect-all')?.addEventListener('click', () => {
-            state.topology.cables.forEach((c) => { c.connected = false; });
+            (state.topology.links || []).forEach((c) => { c.connected = false; });
             syncAllPcDhcp();
             refreshAllOpenWindows();
             showToast('Semua kabel topologi diputus.', 'warning');
         });
 
-        // Bind SVG cable direct click
         bodyEl.querySelectorAll('[data-svg-cable]').forEach((path) => {
             path.addEventListener('click', () => toggleCable(path.dataset.svgCable));
         });
 
-        // Bind port click-to-connect
-        bodyEl.querySelectorAll('[data-port-node]').forEach((btn) => {
+        bodyEl.querySelectorAll('[data-connect-node]').forEach((btn) => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                handlePortClick(btn.dataset.portNode, btn.dataset.portName);
+                handleNodeConnectClick(btn.dataset.connectNode);
             });
         });
 
-        // Bind PC node click -> open Mini PC panel
-        bodyEl.querySelectorAll('[data-open-pc]').forEach((node) => {
-            node.addEventListener('click', () => openWindow(node.dataset.openPc));
+        bodyEl.querySelectorAll('[data-open-pc-id]').forEach((node) => {
+            node.addEventListener('click', () => openPcWindow(node.dataset.openPcId));
         });
     }
 
@@ -2705,8 +2753,8 @@
         }
 
         // Check Cloud/NAT <-> ether1 cable & WAN IP
-        const ispCable = getCableById('isp-ether1');
-        if (!ispCable?.connected) {
+        const ispCable = getIspCable();
+        if (ispCable && !ispCable.connected) {
             return { ok: false, resolvedIp, lines: ['Request timed out.', '[Diagnostik: Kabel Cloud/NAT ISP <-> Router ether1 belum tersambung]'] };
         }
         const wanIface = findRouterInterfaceByBase('ether1');

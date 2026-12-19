@@ -7,7 +7,7 @@ class RouterConfigValidator
     /**
      * Default MikroTik router configuration for a fresh lab.
      */
-    public static function defaultConfig(string $username = 'MikroTik'): array
+    public static function defaultConfig(string $username = 'MikroTik', ?array $lab = null): array
     {
         return [
             'identity'          => 'MikroTik-' . $username,
@@ -30,17 +30,84 @@ class RouterConfigValidator
                 'filter' => [],
             ],
             'queues_json'       => [],
-            'topologi_json'     => [
-                'cables' => [
-                    ['id' => 'isp-ether1', 'fromNode' => 'isp', 'fromPort' => 'wan', 'toNode' => 'router', 'toPort' => 'ether1', 'connected' => false],
-                    ['id' => 'ether2-pc1', 'fromNode' => 'router', 'fromPort' => 'ether2', 'toNode' => 'pc1', 'toPort' => 'eth0', 'connected' => false],
-                    ['id' => 'ether3-pc2', 'fromNode' => 'router', 'fromPort' => 'ether3', 'toNode' => 'pc2', 'toPort' => 'eth0', 'connected' => false],
+            'topologi_json'     => self::buildTopologyFromLab($lab),
+        ];
+    }
+
+    public static function buildTopologyFromLab(?array $lab = null): array
+    {
+        $mode = (string) ($lab['mode_topologi'] ?? 'terhubung');
+        $raw  = null;
+
+        if (! empty($lab['topologi_template_json'])) {
+            $decoded = json_decode((string) $lab['topologi_template_json'], true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded) && ! empty($decoded['nodes'])) {
+                $raw = $decoded;
+            }
+        }
+
+        if ($raw === null) {
+            $raw = [
+                'nodes' => [
+                    ['id' => 'isp-1', 'type' => 'isp', 'label' => 'Cloud / NAT ISP', 'x' => 24, 'y' => 115],
+                    ['id' => 'router-1', 'type' => 'router', 'label' => 'Router MikroTik', 'x' => 260, 'y' => 105],
+                    ['id' => 'pc-1', 'type' => 'pc', 'label' => 'PC Client 1', 'x' => 520, 'y' => 30],
+                    ['id' => 'pc-2', 'type' => 'pc', 'label' => 'PC Client 2', 'x' => 520, 'y' => 195],
                 ],
-                'pcs' => [
-                    'pc1' => ['name' => 'PC Client 1', 'mode' => 'dhcp', 'ip' => '', 'mask' => '', 'gateway' => '', 'dns' => '', 'mac' => '08:00:27:AA:10:01'],
-                    'pc2' => ['name' => 'PC Client 2', 'mode' => 'static', 'ip' => '', 'mask' => '255.255.255.0', 'gateway' => '', 'dns' => '8.8.8.8', 'mac' => '08:00:27:AA:10:02'],
+                'links' => [
+                    ['id' => 'link-1', 'from' => 'isp-1', 'fromPort' => 'wan', 'to' => 'router-1', 'toPort' => 'ether1', 'connected' => true],
+                    ['id' => 'link-2', 'from' => 'router-1', 'fromPort' => 'ether2', 'to' => 'pc-1', 'toPort' => 'eth0', 'connected' => true],
+                    ['id' => 'link-3', 'from' => 'router-1', 'fromPort' => 'ether3', 'to' => 'pc-2', 'toPort' => 'eth0', 'connected' => true],
                 ],
-            ],
+            ];
+        }
+
+        $nodes  = [];
+        $pcs    = [];
+        $pcIdx  = 0;
+        foreach ($raw['nodes'] as $i => $n) {
+            $id   = (string) ($n['id'] ?? ('node-' . ($i + 1)));
+            $type = (string) ($n['type'] ?? 'pc');
+            $node = [
+                'id'    => $id,
+                'type'  => $type,
+                'label' => (string) ($n['label'] ?? ('Node ' . ($i + 1))),
+                'x'     => (int) ($n['x'] ?? (40 + ($i * 150) % 520)),
+                'y'     => (int) ($n['y'] ?? (40 + ($i * 75) % 220)),
+            ];
+            $nodes[] = $node;
+
+            if ($type === 'pc') {
+                $pcIdx++;
+                $pcs[$id] = [
+                    'name'    => $node['label'],
+                    'mode'    => $pcIdx === 1 ? 'dhcp' : 'static',
+                    'ip'      => '',
+                    'mask'    => $pcIdx === 1 ? '' : '255.255.255.0',
+                    'gateway' => '',
+                    'dns'     => $pcIdx === 1 ? '' : '8.8.8.8',
+                    'mac'     => sprintf('08:00:27:AA:10:%02X', $pcIdx),
+                ];
+            }
+        }
+
+        $links = [];
+        foreach (($raw['links'] ?? []) as $i => $l) {
+            $links[] = [
+                'id'        => (string) ($l['id'] ?? ('link-' . ($i + 1))),
+                'from'      => (string) ($l['from'] ?? ''),
+                'fromPort'  => (string) ($l['fromPort'] ?? 'eth0'),
+                'to'        => (string) ($l['to'] ?? ''),
+                'toPort'    => (string) ($l['toPort'] ?? 'eth0'),
+                'connected' => $mode === 'rakit_sendiri' ? false : (isset($l['connected']) ? (bool) $l['connected'] : true),
+            ];
+        }
+
+        return [
+            'mode'  => $mode,
+            'nodes' => $nodes,
+            'links' => $links,
+            'pcs'   => $pcs,
         ];
     }
 

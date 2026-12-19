@@ -18,7 +18,7 @@ class AutoGrader
      *
      * @return array{skor: int, max_skor: int, items: list<array<string, mixed>>, summary: string}
      */
-    public static function evaluate(?array $config, string $username = ''): array
+    public static function evaluate(?array $config, string $username = '', ?array $rubrikKeys = null): array
     {
         if (! $config) {
             return [
@@ -145,8 +145,8 @@ class AutoGrader
             }
         }
 
-        $items = [
-            [
+        $allItems = [
+            'identity' => [
                 'key'    => 'identity',
                 'label'  => 'System Identity diubah',
                 'bobot'  => 10,
@@ -154,7 +154,7 @@ class AutoGrader
                 'skor'   => $identityOk ? 10 : 0,
                 'detail' => $identityOk ? "Identity: {$identity}" : 'Masih menggunakan identity default',
             ],
-            [
+            'ip_ether2' => [
                 'key'    => 'ip_ether2',
                 'label'  => 'IP Address ether2 valid (CIDR)',
                 'bobot'  => 20,
@@ -162,45 +162,65 @@ class AutoGrader
                 'skor'   => $ipEther2Ok ? 20 : 0,
                 'detail' => $ipEther2Detail,
             ],
-            [
-                'key'    => 'dhcp',
+            'dhcp_active' => [
+                'key'    => 'dhcp_active',
                 'label'  => 'IP Pool & DHCP Server aktif',
                 'bobot'  => 25,
                 'passed' => $dhcpOk,
                 'skor'   => $dhcpOk ? 25 : 0,
                 'detail' => $dhcpDetail,
             ],
-            [
-                'key'    => 'route',
+            'default_route' => [
+                'key'    => 'default_route',
                 'label'  => 'Default Route (0.0.0.0/0) aktif',
                 'bobot'  => 15,
                 'passed' => $routeOk,
                 'skor'   => $routeOk ? 15 : 0,
                 'detail' => $routeDetail,
             ],
-            [
-                'key'    => 'nat',
+            'nat_masquerade' => [
+                'key'    => 'nat_masquerade',
                 'label'  => 'Firewall NAT Masquerade (ether1)',
                 'bobot'  => 20,
                 'passed' => $natOk,
                 'skor'   => $natOk ? 20 : 0,
                 'detail' => $natDetail,
             ],
-            [
-                'key'    => 'queue',
+            'simple_queue' => [
+                'key'    => 'simple_queue',
                 'label'  => 'Simple Queue Limit Bandwidth aktif',
                 'bobot'  => 10,
                 'passed' => $queueOk,
                 'skor'   => $queueOk ? 10 : 0,
                 'detail' => $queueDetail,
             ],
+            'ping_google' => [
+                'key'    => 'ping_google',
+                'label'  => 'Konektivitas Internet (Ping 8.8.8.8)',
+                'bobot'  => 15,
+                'passed' => $routeOk && $natOk && $ipEther2Ok,
+                'skor'   => ($routeOk && $natOk && $ipEther2Ok) ? 15 : 0,
+                'detail' => ($routeOk && $natOk && $ipEther2Ok) ? 'IP LAN + Default Route + NAT Masquerade siap untuk Ping 8.8.8.8' : 'Perlu IP ether2 + Default Route + NAT Masquerade aktif',
+            ],
         ];
 
-        $totalSkor = array_sum(array_column($items, 'skor'));
+        $selectedKeys = (! empty($rubrikKeys) && is_array($rubrikKeys))
+            ? array_values(array_intersect($rubrikKeys, array_keys($allItems)))
+            : ['identity', 'ip_ether2', 'dhcp_active', 'default_route', 'nat_masquerade', 'simple_queue'];
+
+        if (empty($selectedKeys)) {
+            $selectedKeys = ['identity', 'ip_ether2', 'dhcp_active', 'default_route', 'nat_masquerade', 'simple_queue'];
+        }
+
+        $items     = array_values(array_map(static fn ($k) => $allItems[$k], $selectedKeys));
+        $maxBobot  = max(1, array_sum(array_column($items, 'bobot')));
+        $rawSkor   = array_sum(array_column($items, 'skor'));
+        $totalSkor = (int) round(($rawSkor / $maxBobot) * 100);
         $passedCnt = count(array_filter($items, static fn ($x) => $x['passed']));
+        $totalCnt  = count($items);
         $missing   = array_map(static fn ($x) => $x['label'], array_filter($items, static fn ($x) => ! $x['passed']));
 
-        $summary = "[Auto-Check: {$totalSkor}/100 ({$passedCnt}/6 kriteria terpenuhi)]";
+        $summary = "[Auto-Check: {$totalSkor}/100 ({$passedCnt}/{$totalCnt} kriteria terpenuhi)]";
         if (! empty($missing)) {
             $summary .= ' Belum terpenuhi: ' . implode(', ', $missing) . '.';
         } else {

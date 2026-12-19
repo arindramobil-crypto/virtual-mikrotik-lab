@@ -37,7 +37,7 @@ class RouterApiController extends BaseController
         $config      = $configModel->getByUserAndLab($targetUserId, $labId);
 
         if (! $config) {
-            $defaults = RouterConfigValidator::defaultConfig((string) (session()->get('username') ?: 'MikroTik'));
+            $defaults = RouterConfigValidator::defaultConfig((string) (session()->get('username') ?: 'MikroTik'), $lab);
             $data     = [
                 'user_id'           => $targetUserId,
                 'lab_id'            => $labId,
