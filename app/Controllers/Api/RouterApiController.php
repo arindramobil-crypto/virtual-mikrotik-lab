@@ -3,6 +3,7 @@
 namespace App\Controllers\Api;
 
 use App\Controllers\BaseController;
+use App\Libraries\LabAccess;
 use App\Libraries\RouterConfigValidator;
 use App\Models\LabModel;
 use App\Models\RouterConfigModel;
@@ -23,14 +24,9 @@ class RouterApiController extends BaseController
         }
         $targetUserId = $authCheck;
 
-        $labModel = new LabModel();
-        $lab      = $labModel->find($labId);
-        if (! $lab) {
-            return $this->response->setStatusCode(404)->setJSON([
-                'status'     => 'error',
-                'message'    => 'Modul lab tidak ditemukan.',
-                'csrf_token' => csrf_hash(),
-            ]);
+        $lab = $this->resolveLab($targetUserId, $labId);
+        if ($lab instanceof ResponseInterface) {
+            return $lab;
         }
 
         $configModel = new RouterConfigModel();
@@ -103,14 +99,9 @@ class RouterApiController extends BaseController
         }
         $targetUserId = $authCheck;
 
-        $labModel = new LabModel();
-        $lab      = $labModel->find($labId);
-        if (! $lab) {
-            return $this->response->setStatusCode(404)->setJSON([
-                'status'     => 'error',
-                'message'    => 'Modul lab tidak ditemukan.',
-                'csrf_token' => csrf_hash(),
-            ]);
+        $lab = $this->resolveLab($targetUserId, $labId);
+        if ($lab instanceof ResponseInterface) {
+            return $lab;
         }
 
         $validator = new RouterConfigValidator();
@@ -181,6 +172,40 @@ class RouterApiController extends BaseController
             'submission_status' => $submissionStatus,
             'csrf_token'        => csrf_hash(),
         ]);
+    }
+
+    /**
+     * Admin boleh mengakses lab mana pun. Siswa hanya lab yang ditugaskan ke kelasnya
+     * (dan aksi tulis/POST ditolak setelah deadline).
+     *
+     * @return array<string, mixed>|ResponseInterface
+     */
+    private function resolveLab(int $targetUserId, int $labId): array|ResponseInterface
+    {
+        if (session()->get('role') === 'admin') {
+            $lab = (new LabModel())->find($labId);
+            if ($lab) {
+                return $lab;
+            }
+
+            return $this->response->setStatusCode(404)->setJSON([
+                'status'     => 'error',
+                'message'    => 'Modul lab tidak ditemukan.',
+                'csrf_token' => csrf_hash(),
+            ]);
+        }
+
+        $isWrite = strtolower($this->request->getMethod()) === 'post';
+        $access  = LabAccess::authorize($targetUserId, $labId, $isWrite);
+        if (! $access['ok']) {
+            return $this->response->setStatusCode($access['status'])->setJSON([
+                'status'     => 'error',
+                'message'    => $access['message'],
+                'csrf_token' => csrf_hash(),
+            ]);
+        }
+
+        return $access['lab'];
     }
 
     /**

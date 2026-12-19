@@ -31,6 +31,14 @@ class LabAssignmentModel extends Model
             ->findAll();
     }
 
+    public function getActiveAssignment(int $labId, int $classId): ?array
+    {
+        return $this->where('lab_id', $labId)
+            ->where('class_id', $classId)
+            ->where('is_active', 1)
+            ->first();
+    }
+
     public function isLabAssignedToClass(int $labId, int $classId): bool
     {
         return $this->where('lab_id', $labId)

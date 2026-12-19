@@ -6,11 +6,13 @@ Aplikasi web simulator praktikum **Administrasi Infrastruktur Jaringan (AIJ)** b
 
 ## Fitur Utama
 
-- **Autentikasi & Role-Based Access**: Session authentication dengan filter route khusus `admin` (Guru) dan `siswa` (register default role `siswa`).
+- **Autentikasi & Role-Based Access**: Session authentication dengan filter route khusus `admin` (Guru) dan `siswa`. Setiap request memvalidasi status aktif akun (`status_aktif`) dan menyegarkan `role`/`class_id` langsung dari database, dilengkapi pembatasan percobaan login (anti brute-force). Register publik nonaktif secara default dan dapat diatur ON/OFF lewat menu Pengaturan Admin.
+- **Manajemen Kelas & Akun Siswa**: Halaman `/admin/classes` (CRUD kelas beserta statistik siswa & jobsheet aktif) dan `/admin/students` (filter kelas, pencarian Nama/NIS/Username, tambah/edit manual, reset password satu klik ke NIS, nonaktifkan/aktifkan akun tanpa menghapus riwayat nilai, serta **Import Akun Massal CSV** + download template).
+- **Topology Designer & Penugasan per Kelas**: Guru dapat merancang topologi jaringan (drag-and-drop node Cloud/NAT, Router, Switch, PC Client, Access Point & kabel awal) dengan mode `terhubung` / `rakit_sendiri`, mengatur rubrik Auto-Grading, serta menugaskan jobsheet ke kelas tertentu lengkap dengan **deadline** (enforced di sisi server).
 - **Workspace Winbox Responsif**: Multi-window/tab panel untuk `Interfaces`, `IP -> Addresses`, `IP -> Pool`, `IP -> DHCP Server` (DHCP, Setup Wizard, Networks, Leases), `IP -> Routes`, `IP -> Firewall` (NAT & Filter Rules), `Queues` (Simple Queues), `System -> Identity`, `New Terminal (CLI)`, dan `Tools -> Ping`.
-- **Topologi Jaringan Interaktif**: `[Cloud/NAT ISP] <-> [Router MikroTik] <-> [PC Client 1 & PC Client 2]` dengan fitur sambung kabel interaktif, warna status kabel otomatis (abu-abu/kuning/hijau), zoom/pan responsif mobile, dan **Mini PC Client** (`DHCP Client` / `Static IP`, CMD `ipconfig` & `ping`).
-- **REST / AJAX JSON API**: `GET /api/router/load/{lab_id}` & `POST /api/router/save/{lab_id}` dengan validasi MikroTik di backend & frontend serta proteksi akses pemilik config / admin.
-- **Dashboard Guru (Admin)**: CRUD Jobsheet/Lab, **Auto-Check Penilaian Otomatis** (rubrik 100 poin), monitoring nilai per kelas, **Read-Only Winbox View**, form catatan guru, dan **Export Rekap Nilai CSV/Excel**.
+- **Topologi Jaringan Interaktif**: `[Cloud/NAT ISP] <-> [Router MikroTik] <-> [PC Client / Switch / AP]` tersinkronisasi dari `topologi_template_json` guru, dengan warna status kabel otomatis (abu-abu/kuning/hijau), zoom/pan responsif mobile, dan **Mini PC Client** (`DHCP Client` / `Static IP`, CMD `ipconfig` & `ping`).
+- **REST / AJAX JSON API**: `GET /api/router/load/{lab_id}` & `POST /api/router/save/{lab_id}` dengan validasi MikroTik di backend & frontend serta proteksi akses pemilik config / penugasan kelas / admin.
+- **Dashboard Guru & Pengaturan Branding**: Monitoring nilai per kelas, **Auto-Check Penilaian Otomatis** (rubrik 100 poin), **Read-Only Winbox View**, form catatan guru, **Export Rekap Nilai CSV/Excel**, serta **Pengaturan Sekolah & Ikon** (`/guru/settings`) untuk kustomisasi nama sekolah, ikon bawaan, atau upload logo (dengan validasi MIME & `is_image`).
 - **Keamanan Production**: CSRF protection global (form `csrf_field()` & AJAX header `X-CSRF-TOKEN`), Query Builder / prepared statement pada seluruh query, sanitasi output `esc()` anti-XSS, dan `secureheaders` filter.
 
 ---
@@ -55,6 +57,15 @@ php spark serve --port 8080
 ```
 
 Buka browser: `http://localhost:8080/login`
+
+## Menjalankan Pengujian Otomatis (PHPUnit)
+
+Pastikan database uji `virtual_mikrotik_lab_test` sudah dibuat (terpisah dari database development):
+
+```bash
+php spark db:create virtual_mikrotik_lab_test
+php vendor/bin/phpunit --no-coverage --testdox
+```
 
 ---
 

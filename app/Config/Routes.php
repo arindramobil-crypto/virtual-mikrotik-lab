@@ -72,7 +72,7 @@ $routes->group('siswa', ['filter' => ['auth', 'role:siswa']], static function ($
 });
 
 // REST / AJAX JSON API untuk konfigurasi Router (pemilik config atau admin)
-$routes->group('api/router', static function ($routes) {
+$routes->group('api/router', ['filter' => 'auth'], static function ($routes) {
     $routes->get('load/(:num)', 'Api\RouterApiController::load/$1');
     $routes->post('save/(:num)', 'Api\RouterApiController::save/$1');
 });

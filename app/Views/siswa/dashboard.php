@@ -43,8 +43,10 @@
                         <p class="text-muted small flex-grow-1"><?= nl2br(esc($lab['deskripsi'])) ?></p>
 
                         <?php if (! empty($lab['deadline'])): ?>
-                            <div class="small text-danger mb-2">
+                            <?php $overdue = strtotime((string) $lab['deadline']) < time(); ?>
+                            <div class="small <?= $overdue ? 'text-danger fw-semibold' : 'text-warning-emphasis' ?> mb-2">
                                 <i class="bi bi-alarm me-1"></i>Batas Waktu: <strong><?= esc(date('d M Y H:i', strtotime($lab['deadline']))) ?></strong>
+                                <?php if ($overdue): ?><span class="badge bg-danger ms-1">Ditutup</span><?php endif; ?>
                             </div>
                         <?php endif; ?>
 

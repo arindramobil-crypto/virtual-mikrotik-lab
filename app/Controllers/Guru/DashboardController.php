@@ -392,7 +392,7 @@ class DashboardController extends BaseController
 
         $file = $this->request->getFile('school_logo');
         if ($file && $file->getError() !== UPLOAD_ERR_NO_FILE) {
-            $rules['school_logo'] = 'uploaded[school_logo]|max_size[school_logo,2048]|ext_in[school_logo,png,jpg,jpeg,webp,ico]';
+            $rules['school_logo'] = 'uploaded[school_logo]|max_size[school_logo,2048]|ext_in[school_logo,png,jpg,jpeg,webp,ico]|mime_in[school_logo,image/png,image/jpeg,image/webp,image/x-icon,image/vnd.microsoft.icon]|is_image[school_logo]';
         }
 
         if (! $this->validate($rules)) {

@@ -4,12 +4,11 @@ namespace App\Controllers\Siswa;
 
 use App\Controllers\BaseController;
 use App\Libraries\AutoGrader;
+use App\Libraries\LabAccess;
 use App\Libraries\RouterConfigValidator;
 use App\Models\LabAssignmentModel;
-use App\Models\LabModel;
 use App\Models\RouterConfigModel;
 use App\Models\SubmissionModel;
-use App\Models\UserModel;
 use CodeIgniter\HTTP\ResponseInterface;
 
 class DashboardController extends BaseController
@@ -17,7 +16,7 @@ class DashboardController extends BaseController
     public function index()
     {
         $userId          = (int) session()->get('user_id');
-        $classId         = $this->resolveStudentClassId($userId);
+        $classId         = LabAccess::studentClassId($userId);
         $assignModel     = new LabAssignmentModel();
         $submissionModel = new SubmissionModel();
 
@@ -38,14 +37,13 @@ class DashboardController extends BaseController
 
     public function lab(int $labId)
     {
-        $userId   = (int) session()->get('user_id');
-        $classId  = $this->resolveStudentClassId($userId);
-        $labModel = new LabModel();
-        $lab      = $labModel->where('id', $labId)->where('status_aktif', 1)->first();
+        $userId = (int) session()->get('user_id');
+        $access = LabAccess::authorize($userId, $labId);
 
-        if (! $lab || $classId <= 0 || ! (new LabAssignmentModel())->isLabAssignedToClass($labId, $classId)) {
-            return redirect()->to('/siswa/dashboard')->with('error', 'Modul lab tidak ditemukan atau tidak ditugaskan untuk kelas Anda.');
+        if (! $access['ok']) {
+            return redirect()->to('/siswa/dashboard')->with('error', $access['message']);
         }
+        $lab = $access['lab'];
 
         $configModel     = new RouterConfigModel();
         $submissionModel = new SubmissionModel();
@@ -67,13 +65,13 @@ class DashboardController extends BaseController
 
     public function saveConfig(int $labId)
     {
-        $userId   = (int) session()->get('user_id');
-        $labModel = new LabModel();
-        $lab      = $labModel->where('id', $labId)->where('status_aktif', 1)->first();
+        $userId = (int) session()->get('user_id');
+        $access = LabAccess::authorize($userId, $labId, true);
 
-        if (! $lab) {
-            return redirect()->to('/siswa/dashboard')->with('error', 'Modul lab tidak ditemukan.');
+        if (! $access['ok']) {
+            return redirect()->to('/siswa/dashboard')->with('error', $access['message']);
         }
+        $lab = $access['lab'];
 
         $jsonFields = [
             'interfaces_json',
@@ -130,17 +128,17 @@ class DashboardController extends BaseController
 
     public function resetLabAjax(int $labId): ResponseInterface
     {
-        $userId   = (int) session()->get('user_id');
-        $labModel = new LabModel();
-        $lab      = $labModel->where('id', $labId)->where('status_aktif', 1)->first();
+        $userId = (int) session()->get('user_id');
+        $access = LabAccess::authorize($userId, $labId, true);
 
-        if (! $lab) {
-            return $this->response->setStatusCode(404)->setJSON([
+        if (! $access['ok']) {
+            return $this->response->setStatusCode($access['status'])->setJSON([
                 'status'     => 'error',
-                'message'    => 'Modul lab tidak ditemukan.',
+                'message'    => $access['message'],
                 'csrf_token' => csrf_hash(),
             ]);
         }
+        $lab = $access['lab'];
 
         $default               = $this->getDefaultConfig($lab);
         $default['user_id']    = $userId;
@@ -162,17 +160,17 @@ class DashboardController extends BaseController
 
     private function handleAjaxSave(int $labId, bool $isSubmit): ResponseInterface
     {
-        $userId   = (int) session()->get('user_id');
-        $labModel = new LabModel();
-        $lab      = $labModel->where('id', $labId)->where('status_aktif', 1)->first();
+        $userId = (int) session()->get('user_id');
+        $access = LabAccess::authorize($userId, $labId, true);
 
-        if (! $lab) {
-            return $this->response->setStatusCode(404)->setJSON([
+        if (! $access['ok']) {
+            return $this->response->setStatusCode($access['status'])->setJSON([
                 'status'     => 'error',
-                'message'    => 'Modul lab tidak ditemukan.',
+                'message'    => $access['message'],
                 'csrf_token' => csrf_hash(),
             ]);
         }
+        $lab = $access['lab'];
 
         $payload = $this->request->getJSON(true);
         if (! is_array($payload)) {
@@ -290,22 +288,6 @@ class DashboardController extends BaseController
         }
 
         return $subData;
-    }
-
-    private function resolveStudentClassId(int $userId): int
-    {
-        $cid = (int) (session()->get('class_id') ?? 0);
-        if ($cid > 0) {
-            return $cid;
-        }
-        $u = (new UserModel())->select('class_id')->find($userId);
-        if (! empty($u['class_id'])) {
-            session()->set('class_id', (int) $u['class_id']);
-
-            return (int) $u['class_id'];
-        }
-
-        return 0;
     }
 
     private function getDefaultConfig(?array $lab = null): array

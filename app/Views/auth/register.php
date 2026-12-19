@@ -42,14 +42,11 @@
                     </div>
                     <div class="col-md-6">
                         <label for="kelas" class="form-label fw-medium">Kelas</label>
-                        <select class="form-select" id="kelas" name="kelas" required>
+                        <select class="form-select" id="class_id" name="class_id" required>
                             <option value="">-- Pilih Kelas --</option>
-                            <?php
-                            $daftarKelas = ['XI TJKT 1', 'XI TJKT 2', 'XI TJKT 3', 'XII TJKT 1', 'XII TJKT 2', 'XII TJKT 3'];
-                            $oldKelas    = old('kelas');
-                            foreach ($daftarKelas as $kls):
-                            ?>
-                                <option value="<?= esc($kls) ?>" <?= $oldKelas === $kls ? 'selected' : '' ?>><?= esc($kls) ?></option>
+                            <?php $oldClass = (int) old('class_id'); ?>
+                            <?php foreach (($classes ?? []) as $kls): ?>
+                                <option value="<?= (int) $kls['id'] ?>" <?= $oldClass === (int) $kls['id'] ? 'selected' : '' ?>><?= esc($kls['nama_kelas']) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
