@@ -1,0 +1,747 @@
+:root {
+    --wb-header-h: 54px;
+    --wb-sidebar-w: 245px;
+    --wb-taskbar-h: 38px;
+    --wb-bg: #1e293b;
+    --wb-canvas: #283548;
+    --wb-sidebar-bg: #0f172a;
+    --wb-sidebar-hover: #1e293b;
+    --wb-accent: #0ea5e9;
+    --wb-win-border: #475569;
+    --wb-win-header: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+    --wb-win-header-active: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
+}
+
+html, body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background-color: var(--wb-bg);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-size: 13.5px;
+}
+
+/* Top Header */
+.wb-header {
+    height: var(--wb-header-h);
+    background: linear-gradient(135deg, #0b1120 0%, #172554 100%);
+    border-bottom: 2px solid var(--wb-accent);
+    color: #f8fafc;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    gap: 10px;
+    z-index: 1030;
+}
+
+.wb-identity-pill {
+    background: rgba(14, 165, 233, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #7dd3fc;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 0.85rem;
+    padding: 3px 10px;
+    border-radius: 6px;
+    white-space: nowrap;
+}
+
+/* Main Shell */
+.wb-shell {
+    display: flex;
+    height: calc(100vh - var(--wb-header-h));
+    overflow: hidden;
+}
+
+/* Left Sidebar */
+.wb-sidebar {
+    width: var(--wb-sidebar-w);
+    min-width: var(--wb-sidebar-w);
+    background: var(--wb-sidebar-bg);
+    border-right: 1px solid #334155;
+    color: #cbd5e1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    transition: width 0.2s ease, min-width 0.2s ease;
+}
+
+.wb-sidebar.collapsed {
+    width: 0;
+    min-width: 0;
+    border-right: 0;
+    overflow: hidden;
+}
+
+.wb-menu-section {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #64748b;
+    padding: 12px 14px 4px;
+    font-weight: 700;
+}
+
+.wb-menu-item,
+.wb-submenu-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: #e2e8f0;
+    padding: 8px 14px;
+    text-align: left;
+    font-size: 0.86rem;
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.wb-menu-item:hover,
+.wb-submenu-item:hover {
+    background-color: var(--wb-sidebar-hover);
+    color: #38bdf8;
+}
+
+.wb-menu-item.active,
+.wb-submenu-item.active {
+    background-color: rgba(14, 165, 233, 0.2);
+    color: #7dd3fc;
+    border-left: 3px solid var(--wb-accent);
+}
+
+.wb-submenu {
+    background: #090f1d;
+    border-left: 2px solid #1e293b;
+    margin-left: 14px;
+}
+
+.wb-submenu-item {
+    padding: 7px 14px 7px 18px;
+    font-size: 0.82rem;
+    color: #cbd5e1;
+}
+
+.wb-menu-icon {
+    width: 20px;
+    display: inline-flex;
+    justify-content: center;
+    margin-right: 8px;
+    color: #38bdf8;
+}
+
+/* Workspace Right Area */
+.wb-workspace-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: radial-gradient(circle at top right, #334155 0%, #1e293b 65%, #0f172a 100%);
+}
+
+/* Open Windows Taskbar / Tab Strip */
+.wb-taskbar {
+    height: var(--wb-taskbar-h);
+    background: #0f172a;
+    border-bottom: 1px solid #334155;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px;
+    overflow-x: auto;
+    flex-shrink: 0;
+}
+
+.wb-task-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    background: #1e293b;
+    color: #cbd5e1;
+    border: 1px solid #334155;
+    border-radius: 5px;
+    font-size: 0.78rem;
+    cursor: pointer;
+    white-space: nowrap;
+    user-select: none;
+}
+
+.wb-task-tab.active {
+    background: #0369a1;
+    border-color: #38bdf8;
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.wb-task-tab .wb-tab-close {
+    font-size: 0.75rem;
+    opacity: 0.75;
+    margin-left: 2px;
+}
+
+.wb-task-tab .wb-tab-close:hover {
+    opacity: 1;
+    color: #fca5a5;
+}
+
+/* Canvas for MDI Windows */
+.wb-canvas {
+    flex: 1;
+    position: relative;
+    overflow: auto;
+    padding: 12px;
+}
+
+.wb-empty-state {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: rgba(203, 213, 225, 0.55);
+    pointer-events: none;
+    text-align: center;
+    padding: 20px;
+}
+
+/* Winbox Window Card */
+.wb-window {
+    position: absolute;
+    min-width: 520px;
+    min-height: 300px;
+    max-width: calc(100% - 24px);
+    background: #f8fafc;
+    border: 1px solid var(--wb-win-border);
+    border-radius: 7px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    resize: both;
+}
+
+.wb-window.wb-focused {
+    border-color: #38bdf8;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+}
+
+.wb-window.wb-maximized {
+    top: 8px !important;
+    left: 8px !important;
+    width: calc(100% - 16px) !important;
+    height: calc(100% - 16px) !important;
+    max-width: none;
+    resize: none;
+}
+
+.wb-window.wb-minimized {
+    display: none !important;
+}
+
+.wb-win-header {
+    background: var(--wb-win-header);
+    color: #e2e8f0;
+    padding: 7px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: move;
+    user-select: none;
+    gap: 8px;
+}
+
+.wb-window.wb-focused .wb-win-header {
+    background: var(--wb-win-header-active);
+    color: #ffffff;
+}
+
+.wb-win-title {
+    font-weight: 600;
+    font-size: 0.85rem;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wb-win-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.wb-win-btn {
+    width: 24px;
+    height: 22px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(15, 23, 42, 0.25);
+    color: #f8fafc;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    cursor: pointer;
+}
+
+.wb-win-btn:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.wb-win-btn.wb-btn-close:hover {
+    background: #dc2626;
+    border-color: #ef4444;
+}
+
+/* Winbox Toolbar */
+.wb-toolbar {
+    background: #e2e8f0;
+    border-bottom: 1px solid #cbd5e1;
+    padding: 6px 8px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.wb-toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+
+.wb-tb-btn {
+    border: 1px solid #94a3b8;
+    background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+    color: #0f172a;
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+}
+
+.wb-tb-btn:hover:not(:disabled) {
+    background: #e0f2fe;
+    border-color: #0284c7;
+    color: #0369a1;
+}
+
+.wb-tb-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.wb-win-body {
+    flex: 1;
+    overflow: auto;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Winbox Data Table */
+.wb-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.81rem;
+    margin-bottom: 0;
+}
+
+.wb-table thead th {
+    background: #f1f5f9;
+    border-bottom: 1px solid #cbd5e1;
+    border-right: 1px solid #e2e8f0;
+    padding: 6px 8px;
+    font-weight: 600;
+    color: #334155;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    white-space: nowrap;
+}
+
+.wb-table tbody td {
+    padding: 5px 8px;
+    border-bottom: 1px solid #f1f5f9;
+    border-right: 1px solid #f1f5f9;
+    vertical-align: middle;
+}
+
+.wb-table tbody tr {
+    cursor: pointer;
+}
+
+.wb-table tbody tr:hover {
+    background-color: #f0f9ff;
+}
+
+.wb-table tbody tr.wb-row-selected {
+    background-color: #bae6fd !important;
+    color: #0c4a6e;
+}
+
+.wb-table tbody tr.wb-row-disabled {
+    color: #94a3b8;
+    font-style: italic;
+}
+
+.wb-flag {
+    font-family: 'Consolas', monospace;
+    font-weight: 700;
+    font-size: 0.78rem;
+    letter-spacing: 0.05em;
+}
+
+/* Sub-tabs inside Winbox Window (DHCP Server / Firewall) */
+.wb-subtabs {
+    background: #e2e8f0;
+    padding: 5px 8px 0;
+    border-bottom: 1px solid #cbd5e1;
+    display: flex;
+    gap: 3px;
+}
+
+.wb-subtab-btn {
+    border: 1px solid transparent;
+    border-bottom: 0;
+    background: transparent;
+    color: #475569;
+    padding: 5px 12px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    border-radius: 5px 5px 0 0;
+    cursor: pointer;
+}
+
+.wb-subtab-btn.active {
+    background: #ffffff;
+    color: #0369a1;
+    border-color: #cbd5e1;
+    margin-bottom: -1px;
+}
+
+/* RouterOS CLI Terminal */
+.wb-terminal {
+    background: #0a0f1a;
+    color: #e2e8f0;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 0.84rem;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 10px 12px;
+    overflow: hidden;
+}
+
+.wb-terminal-output {
+    flex: 1;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.45;
+    margin-bottom: 8px;
+}
+
+.wb-terminal-input-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border-top: 1px solid #1e293b;
+    padding-top: 6px;
+}
+
+.wb-terminal-prompt {
+    color: #38bdf8;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.wb-terminal-input {
+    flex: 1;
+    background: transparent;
+    border: 0;
+    outline: none;
+    color: #4ade80;
+    font-family: inherit;
+    font-size: inherit;
+}
+
+/* Status Footer inside Window */
+.wb-win-footer {
+    background: #f1f5f9;
+    border-top: 1px solid #cbd5e1;
+    padding: 4px 10px;
+    font-size: 0.74rem;
+    color: #475569;
+    display: flex;
+    justify-content: space-between;
+}
+
+/* Interactive Topology Canvas */
+.wb-topo-wrap {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: #0f172a;
+    color: #e2e8f0;
+}
+
+.wb-topo-toolbar {
+    background: #1e293b;
+    border-bottom: 1px solid #334155;
+    padding: 6px 10px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.wb-topo-stage {
+    position: relative;
+    flex: 1;
+    min-height: 240px;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y;
+    cursor: grab;
+    background-image:
+        radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px);
+    background-size: 20px 20px;
+    padding: 14px;
+}
+
+.wb-topo-stage.is-panning {
+    cursor: grabbing;
+    user-select: none;
+}
+
+.wb-topo-stage.is-collapsed {
+    display: none;
+}
+
+.wb-topo-zoom-shell {
+    position: relative;
+    margin: 0 auto;
+    flex-shrink: 0;
+}
+
+.wb-topo-board {
+    position: relative;
+    width: 720px;
+    height: 310px;
+    transform-origin: top left;
+    flex-shrink: 0;
+}
+
+.wb-topo-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.wb-cable-line {
+    fill: none;
+    stroke-width: 3.5;
+    stroke-linecap: round;
+    transition: stroke 0.2s ease;
+    pointer-events: stroke;
+    cursor: pointer;
+}
+
+.wb-cable-gray {
+    stroke: #64748b;
+    stroke-dasharray: 6 6;
+}
+
+.wb-cable-yellow {
+    stroke: #facc15;
+}
+
+.wb-cable-green {
+    stroke: #22c55e;
+    filter: drop-shadow(0 0 4px rgba(34, 197, 94, 0.6));
+}
+
+.wb-cable-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    fill: #e2e8f0;
+    font-family: 'Consolas', monospace;
+}
+
+.wb-node {
+    position: absolute;
+    z-index: 2;
+    background: #1e293b;
+    border: 2px solid #475569;
+    border-radius: 10px;
+    padding: 10px 12px;
+    text-align: center;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.wb-node-isp {
+    left: 16px;
+    top: 95px;
+    width: 155px;
+    border-color: #38bdf8;
+}
+
+.wb-node-router {
+    left: 255px;
+    top: 85px;
+    width: 195px;
+    border-color: #0ea5e9;
+}
+
+.wb-node-pc1 {
+    right: 16px;
+    top: 22px;
+    width: 175px;
+    cursor: pointer;
+}
+
+.wb-node-pc2 {
+    right: 16px;
+    bottom: 22px;
+    width: 175px;
+    cursor: pointer;
+}
+
+.wb-node-pc1:hover,
+.wb-node-pc2:hover {
+    border-color: #38bdf8;
+    transform: translateY(-2px);
+}
+
+.wb-node-icon {
+    font-size: 1.85rem;
+    line-height: 1;
+    margin-bottom: 4px;
+}
+
+.wb-port-list {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    margin-top: 6px;
+}
+
+.wb-port-btn {
+    border: 1px solid #475569;
+    background: #0f172a;
+    color: #cbd5e1;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 0.7rem;
+    font-family: 'Consolas', monospace;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.wb-port-btn:hover {
+    border-color: #38bdf8;
+    color: #ffffff;
+}
+
+.wb-port-btn.port-selected {
+    background: #0284c7;
+    border-color: #7dd3fc;
+    color: #ffffff;
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+}
+
+.wb-port-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    display: inline-block;
+    background: #64748b;
+}
+
+.wb-port-dot.dot-yellow { background: #facc15; }
+.wb-port-dot.dot-green { background: #22c55e; }
+
+.wb-topo-legend {
+    background: #1e293b;
+    border-top: 1px solid #334155;
+    padding: 5px 10px;
+    font-size: 0.74rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+/* Mini PC CMD Terminal */
+.wb-pc-cmd {
+    background: #0c0c0c;
+    color: #e5e5e5;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 0.82rem;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 10px;
+    min-height: 220px;
+}
+
+.wb-pc-cmd-out {
+    flex: 1;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    line-height: 1.4;
+    margin-bottom: 8px;
+}
+
+@media (max-width: 767.98px) {
+    .wb-topo-stage {
+        justify-content: flex-start;
+    }
+}
+
+/* Mobile Responsive Overrides */
+@media (max-width: 991.98px) {
+    .wb-sidebar.desktop-sidebar {
+        display: none;
+    }
+
+    .wb-window {
+        position: relative !important;
+        top: 0 !important;
+        left: 0 !important;
+        width: 100% !important;
+        min-width: 100% !important;
+        height: calc(100vh - var(--wb-header-h) - var(--wb-taskbar-h) - 24px) !important;
+        resize: none;
+        display: none;
+    }
+
+    .wb-window.wb-focused {
+        display: flex !important;
+    }
+
+    .wb-win-header {
+        cursor: default;
+    }
+}

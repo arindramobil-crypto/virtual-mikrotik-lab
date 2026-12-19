@@ -1,0 +1,327 @@
+<?php
+
+namespace App\Controllers\Guru;
+
+use App\Controllers\BaseController;
+use App\Libraries\AutoGrader;
+use App\Models\LabModel;
+use App\Models\RouterConfigModel;
+use App\Models\SubmissionModel;
+use App\Models\UserModel;
+use CodeIgniter\HTTP\ResponseInterface;
+
+class DashboardController extends BaseController
+{
+    public function index()
+    {
+        $userModel       = new UserModel();
+        $labModel        = new LabModel();
+        $submissionModel = new SubmissionModel();
+
+        $kelasFilter = trim((string) $this->request->getGet('kelas'));
+        $daftarKelas = $this->getDistinctKelas($userModel);
+
+        $data = [
+            'title'             => 'Dashboard Guru - Virtual MikroTik Lab',
+            'totalSiswa'        => $userModel->where('role', 'siswa')->countAllResults(),
+            'totalLabs'         => $labModel->countAllResults(),
+            'activeLabs'        => $labModel->where('status_aktif', 1)->countAllResults(),
+            'pendingGrades'     => $submissionModel->where('status', 'selesai')->countAllResults(),
+            'gradedSubmissions' => $submissionModel->where('status', 'dinilai')->countAllResults(),
+            'daftarKelas'       => $daftarKelas,
+            'selectedKelas'     => $kelasFilter,
+            'recentSubmissions' => $submissionModel->getFilteredWithDetails($kelasFilter !== '' ? $kelasFilter : null),
+        ];
+
+        return view('guru/dashboard', $data);
+    }
+
+    public function labs()
+    {
+        $labModel = new LabModel();
+
+        return view('guru/labs', [
+            'title' => 'Kelola Jobsheet / Lab - Virtual MikroTik Lab',
+            'labs'  => $labModel->orderBy('id', 'ASC')->findAll(),
+        ]);
+    }
+
+    public function storeLab()
+    {
+        $rules = [
+            'judul'     => 'required|min_length[5]|max_length[200]',
+            'deskripsi' => 'required|min_length[10]',
+        ];
+
+        if (! $this->validate($rules)) {
+            return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
+        }
+
+        $topologiInput = trim((string) $this->request->getPost('topologi_json'));
+        if ($topologiInput !== '') {
+            json_decode($topologiInput);
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                return redirect()->back()->withInput()->with('error', 'Format Topologi JSON tidak valid.');
+            }
+        } else {
+            $topologiInput = json_encode(['nodes' => [], 'links' => []]);
+        }
+
+        $labModel = new LabModel();
+        $labModel->insert([
+            'judul'         => trim((string) $this->request->getPost('judul')),
+            'deskripsi'     => trim((string) $this->request->getPost('deskripsi')),
+            'topologi_json' => $topologiInput,
+            'status_aktif'  => $this->request->getPost('status_aktif') ? 1 : 0,
+        ]);
+
+        return redirect()->to('/guru/labs')->with('success', 'Jobsheet / Modul Lab baru berhasil ditambahkan.');
+    }
+
+    public function updateLab(int $id)
+    {
+        $labModel = new LabModel();
+        $lab      = $labModel->find($id);
+        if (! $lab) {
+            return redirect()->to('/guru/labs')->with('error', 'Jobsheet / Lab tidak ditemukan.');
+        }
+
+        $rules = [
+            'judul'     => 'required|min_length[5]|max_length[200]',
+            'deskripsi' => 'required|min_length[10]',
+        ];
+
+        if (! $this->validate($rules)) {
+            return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
+        }
+
+        $topologiInput = trim((string) $this->request->getPost('topologi_json'));
+        if ($topologiInput !== '') {
+            json_decode($topologiInput);
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                return redirect()->back()->withInput()->with('error', 'Format Topologi JSON tidak valid.');
+            }
+        } else {
+            $topologiInput = $lab['topologi_json'] ?: json_encode(['nodes' => [], 'links' => []]);
+        }
+
+        $labModel->update($id, [
+            'judul'         => trim((string) $this->request->getPost('judul')),
+            'deskripsi'     => trim((string) $this->request->getPost('deskripsi')),
+            'topologi_json' => $topologiInput,
+            'status_aktif'  => $this->request->getPost('status_aktif') ? 1 : 0,
+        ]);
+
+        return redirect()->to('/guru/labs')->with('success', 'Jobsheet / Lab berhasil diperbarui.');
+    }
+
+    public function toggleLab(int $id)
+    {
+        $labModel = new LabModel();
+        $lab      = $labModel->find($id);
+
+        if (! $lab) {
+            return redirect()->to('/guru/labs')->with('error', 'Lab tidak ditemukan.');
+        }
+
+        $newStatus = $lab['status_aktif'] ? 0 : 1;
+        $labModel->update($id, ['status_aktif' => $newStatus]);
+
+        return redirect()->to('/guru/labs')->with('success', 'Status lab berhasil diperbarui.');
+    }
+
+    public function deleteLab(int $id)
+    {
+        $labModel = new LabModel();
+        $lab      = $labModel->find($id);
+
+        if (! $lab) {
+            return redirect()->to('/guru/labs')->with('error', 'Lab tidak ditemukan.');
+        }
+
+        $labModel->delete($id);
+
+        return redirect()->to('/guru/labs')->with('success', 'Jobsheet / Lab berhasil dihapus.');
+    }
+
+    public function submissions()
+    {
+        $userModel       = new UserModel();
+        $labModel        = new LabModel();
+        $submissionModel = new SubmissionModel();
+
+        $kelasFilter  = trim((string) $this->request->getGet('kelas'));
+        $labFilter    = (int) $this->request->getGet('lab_id');
+        $statusFilter = trim((string) $this->request->getGet('status'));
+
+        return view('guru/submissions', [
+            'title'          => 'Monitoring Nilai Siswa - Virtual MikroTik Lab',
+            'submissions'    => $submissionModel->getFilteredWithDetails(
+                $kelasFilter !== '' ? $kelasFilter : null,
+                $labFilter > 0 ? $labFilter : null,
+                $statusFilter !== '' ? $statusFilter : null
+            ),
+            'daftarKelas'    => $this->getDistinctKelas($userModel),
+            'labs'           => $labModel->orderBy('id', 'ASC')->findAll(),
+            'selectedKelas'  => $kelasFilter,
+            'selectedLab'    => $labFilter,
+            'selectedStatus' => $statusFilter,
+        ]);
+    }
+
+    public function gradeSubmission(int $id)
+    {
+        $submissionModel = new SubmissionModel();
+        $submission      = $submissionModel->getDetailById($id);
+
+        if (! $submission) {
+            return redirect()->to('/guru/submissions')->with('error', 'Data submission tidak ditemukan.');
+        }
+
+        $configModel = new RouterConfigModel();
+        $config      = $configModel->getByUserAndLab((int) $submission['user_id'], (int) $submission['lab_id']);
+        $autoGrade   = AutoGrader::evaluate($config, (string) ($submission['username'] ?? ''));
+
+        $parsed = [
+            'interfaces'   => $this->decodeJson($config['interfaces_json'] ?? '[]', []),
+            'ip_addresses' => $this->decodeJson($config['ip_addresses_json'] ?? '[]', []),
+            'routes'       => $this->decodeJson($config['routes_json'] ?? '[]', []),
+            'dhcp_pools'   => $this->decodeJson($config['dhcp_pools_json'] ?? '[]', []),
+            'dhcp_servers' => $this->decodeJson($config['dhcp_servers_json'] ?? '{}', []),
+            'firewall'     => $this->decodeJson($config['firewall_nat_json'] ?? '{}', []),
+            'queues'       => $this->decodeJson($config['queues_json'] ?? '[]', []),
+            'topology'     => $this->decodeJson($config['topologi_json'] ?? '{}', []),
+        ];
+
+        return view('guru/grade_submission', [
+            'title'      => 'Read-Only Winbox View & Penilaian - Virtual MikroTik Lab',
+            'submission' => $submission,
+            'config'     => $config,
+            'parsed'     => $parsed,
+            'autoGrade'  => $autoGrade,
+        ]);
+    }
+
+    public function runAutoCheck(int $id)
+    {
+        $submissionModel = new SubmissionModel();
+        $submission      = $submissionModel->getDetailById($id);
+
+        if (! $submission) {
+            return redirect()->to('/guru/submissions')->with('error', 'Data submission tidak ditemukan.');
+        }
+
+        $configModel = new RouterConfigModel();
+        $config      = $configModel->getByUserAndLab((int) $submission['user_id'], (int) $submission['lab_id']);
+        $autoGrade   = AutoGrader::evaluate($config, (string) ($submission['username'] ?? ''));
+
+        $submissionModel->update($id, [
+            'skor'         => $autoGrade['skor'],
+            'catatan_guru' => $autoGrade['summary'],
+            'status'       => 'dinilai',
+        ]);
+
+        return redirect()->to('/guru/submissions/' . $id)->with('success', "Auto-Check selesai! Skor otomatis: {$autoGrade['skor']}/100.");
+    }
+
+    public function saveGrade(int $id)
+    {
+        $rules = [
+            'skor'         => 'required|integer|greater_than_equal_to[0]|less_than_equal_to[100]',
+            'catatan_guru' => 'permit_empty|max_length[2000]',
+        ];
+
+        if (! $this->validate($rules)) {
+            return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
+        }
+
+        $submissionModel = new SubmissionModel();
+        $submission      = $submissionModel->find($id);
+
+        if (! $submission) {
+            return redirect()->to('/guru/submissions')->with('error', 'Data submission tidak ditemukan.');
+        }
+
+        $submissionModel->update($id, [
+            'skor'         => (int) $this->request->getPost('skor'),
+            'catatan_guru' => trim((string) $this->request->getPost('catatan_guru')),
+            'status'       => 'dinilai',
+        ]);
+
+        return redirect()->to('/guru/submissions/' . $id)->with('success', 'Nilai dan catatan guru berhasil disimpan.');
+    }
+
+    public function exportCsv(): ResponseInterface
+    {
+        $submissionModel = new SubmissionModel();
+        $kelasFilter     = trim((string) $this->request->getGet('kelas'));
+        $labFilter       = (int) $this->request->getGet('lab_id');
+        $statusFilter    = trim((string) $this->request->getGet('status'));
+
+        $rows = $submissionModel->getFilteredWithDetails(
+            $kelasFilter !== '' ? $kelasFilter : null,
+            $labFilter > 0 ? $labFilter : null,
+            $statusFilter !== '' ? $statusFilter : null
+        );
+
+        $slugKelas = $kelasFilter !== '' ? preg_replace('/[^a-zA-Z0-9_-]/', '_', $kelasFilter) : 'semua_kelas';
+        $filename  = 'rekap_nilai_aij_' . strtolower($slugKelas) . '_' . date('Ymd_His') . '.csv';
+
+        $handle = fopen('php://temp', 'r+');
+        // UTF-8 BOM agar dibuka rapi di Microsoft Excel
+        fwrite($handle, "\xEF\xBB\xBF");
+        fputcsv($handle, ['No', 'NIS', 'Nama Siswa', 'Kelas', 'Modul Lab', 'Status', 'Skor', 'Catatan Guru', 'Waktu Kumpul']);
+
+        foreach ($rows as $idx => $r) {
+            fputcsv($handle, [
+                $idx + 1,
+                $r['nis_nip'] ?? '-',
+                $r['nama_siswa'],
+                $r['kelas'] ?? '-',
+                $r['judul_lab'],
+                strtoupper((string) $r['status']),
+                $r['skor'] !== null ? $r['skor'] : '',
+                $r['catatan_guru'] ?? '',
+                $r['submitted_at'] ?? '-',
+            ]);
+        }
+
+        rewind($handle);
+        $csvContent = stream_get_contents($handle);
+        fclose($handle);
+
+        return $this->response
+            ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $filename . '"')
+            ->setBody((string) $csvContent);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function getDistinctKelas(UserModel $userModel): array
+    {
+        $rows = $userModel->select('kelas')
+            ->where('role', 'siswa')
+            ->where('kelas IS NOT NULL')
+            ->where('kelas !=', '')
+            ->groupBy('kelas')
+            ->orderBy('kelas', 'ASC')
+            ->findAll();
+
+        return array_values(array_map(static fn ($r) => (string) $r['kelas'], $rows));
+    }
+
+    private function decodeJson(mixed $raw, mixed $fallback): mixed
+    {
+        if (is_array($raw)) {
+            return $raw;
+        }
+        if (! is_string($raw) || trim($raw) === '') {
+            return $fallback;
+        }
+        $d = json_decode($raw, true);
+
+        return json_last_error() === JSON_ERROR_NONE ? $d : $fallback;
+    }
+}
