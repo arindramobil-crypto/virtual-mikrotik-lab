@@ -291,7 +291,59 @@
             };
         });
 
-        return { mode, nodes, links, pcs };
+        const switches = {};
+        let swIdx = 0;
+        nodes.filter((n) => n.type === 'switch').forEach((n) => {
+            swIdx += 1;
+            const savedSw = raw?.switches?.[n.id] || {};
+            const defaultPorts = Array.from({ length: 8 }, (_, idx) => {
+                const portNum = idx + 1;
+                return {
+                    name: `port${portNum}`,
+                    enabled: true,
+                    mode: portNum === 1 ? 'trunk' : 'access',
+                    vlanId: 1,
+                    comment: portNum === 1 ? 'Uplink' : '',
+                };
+            });
+            switches[n.id] = {
+                name: savedSw.name || n.label || `Switch ${swIdx}`,
+                vlanEnabled: Boolean(savedSw.vlanEnabled),
+                mgmtIp: savedSw.mgmtIp || '',
+                ports: Array.isArray(savedSw.ports) && savedSw.ports.length
+                    ? savedSw.ports.map((p, idx) => ({
+                        name: p.name || `port${idx + 1}`,
+                        enabled: p.enabled !== undefined ? Boolean(p.enabled) : true,
+                        mode: p.mode === 'trunk' ? 'trunk' : 'access',
+                        vlanId: Math.min(4094, Math.max(1, Number(p.vlanId) || 1)),
+                        comment: p.comment || '',
+                    }))
+                    : defaultPorts,
+            };
+        });
+
+        const aps = {};
+        let apIdx = 0;
+        nodes.filter((n) => n.type === 'ap').forEach((n) => {
+            apIdx += 1;
+            const savedAp = raw?.aps?.[n.id] || {};
+            aps[n.id] = {
+                name: savedAp.name || n.label || `Access Point ${apIdx}`,
+                enabled: savedAp.enabled !== undefined ? Boolean(savedAp.enabled) : true,
+                mode: ['ap_bridge', 'repeater', 'router'].includes(savedAp.mode) ? savedAp.mode : 'ap_bridge',
+                ssid: savedAp.ssid || 'SMKN1-LAB-WIFI',
+                security: savedAp.security === 'open' ? 'open' : 'wpa2-psk',
+                password: savedAp.password !== undefined ? String(savedAp.password) : 'smkn1kemlagi',
+                band: savedAp.band === '5ghz' ? '5ghz' : '2.4ghz',
+                channel: Number(savedAp.channel) || (savedAp.band === '5ghz' ? 36 : 6),
+                ipMode: savedAp.ipMode === 'static' ? 'static' : 'dhcp',
+                ip: savedAp.ip || '',
+                mask: savedAp.mask || '255.255.255.0',
+                gateway: savedAp.gateway || '',
+            };
+        });
+
+        return { mode, nodes, links, pcs, switches, aps };
     }
 
     function prefixToMask(prefix) {
@@ -733,6 +785,14 @@
 
         if (key.startsWith('pc-win:')) {
             renderPcClient(bodyEl, key, key.slice(7));
+            return;
+        }
+        if (key.startsWith('switch-win:')) {
+            renderSwitchClient(bodyEl, key, key.slice(11));
+            return;
+        }
+        if (key.startsWith('ap-win:')) {
+            renderApClient(bodyEl, key, key.slice(7));
             return;
         }
         switch (key) {
@@ -2368,6 +2428,26 @@
         openWindow(winKey);
     }
 
+    function openSwitchWindow(swId) {
+        const sw = state.topology.switches?.[swId];
+        if (!sw) return;
+        const winKey = `switch-win:${swId}`;
+        if (!WINDOW_DEFS[winKey]) {
+            WINDOW_DEFS[winKey] = { title: `Switch: ${sw.name}`, icon: 'bi-hdd-network-fill', w: 690, h: 440 };
+        }
+        openWindow(winKey);
+    }
+
+    function openApWindow(apId) {
+        const ap = state.topology.aps?.[apId];
+        if (!ap) return;
+        const winKey = `ap-win:${apId}`;
+        if (!WINDOW_DEFS[winKey]) {
+            WINDOW_DEFS[winKey] = { title: `AP: ${ap.name}`, icon: 'bi-wifi', w: 560, h: 470 };
+        }
+        openWindow(winKey);
+    }
+
     function getCableById(id) {
         return (state.topology.links || []).find((c) => c.id === id);
     }
@@ -2392,6 +2472,9 @@
         }
         // Jika PC lewat Switch / AP, cari kabel Switch/AP -> Router
         if (otherNode && (otherNode.type === 'switch' || otherNode.type === 'ap')) {
+            if (otherNode.type === 'ap' && state.topology.aps?.[otherId]?.enabled === false) {
+                return { cable: null, port: 'ether2' };
+            }
             const uplink = links.find((l) => (l.from === otherId || l.to === otherId) && l.id !== direct.id);
             if (uplink && uplink.connected && direct.connected) {
                 const rPort = uplink.from === otherId ? uplink.toPort : uplink.fromPort;
@@ -2550,6 +2633,19 @@
         const links = state.topology.links || [];
         const dotCls = (st) => st === 'green' ? 'dot-green' : st === 'yellow' ? 'dot-yellow' : '';
 
+        const NODE_W = 156;
+        const NODE_H = 112;
+        const BOARD_PAD = 40;
+        const computeBoardSize = () => {
+            const maxX = nodes.reduce((m, n) => Math.max(m, (Number(n.x) || 0) + NODE_W), 680);
+            const maxY = nodes.reduce((m, n) => Math.max(m, (Number(n.y) || 0) + NODE_H), 300);
+            return {
+                w: Math.max(760, Math.round(maxX + BOARD_PAD)),
+                h: Math.max(360, Math.round(maxY + BOARD_PAD)),
+            };
+        };
+        let boardSize = computeBoardSize();
+
         const TYPE_ICON = {
             isp:    'bi-cloud-fill text-info',
             router: 'bi-router-fill text-info',
@@ -2568,20 +2664,24 @@
             `;
         }).join('');
 
-        const svgLinesHtml = links.map((l) => {
+        const getCableCoords = (l) => {
             const nA = nodes.find((n) => n.id === l.from);
             const nB = nodes.find((n) => n.id === l.to);
-            if (!nA || !nB) return '';
+            if (!nA || !nB) return null;
+            const x1 = Number(nA.x) + NODE_W / 2;
+            const y1 = Number(nA.y) + 52;
+            const x2 = Number(nB.x) + NODE_W / 2;
+            const y2 = Number(nB.y) + 52;
+            return { x1, y1, x2, y2, mx: (x1 + x2) / 2, my: (y1 + y2) / 2 - 8 };
+        };
+
+        const svgLinesHtml = links.map((l) => {
+            const c = getCableCoords(l);
+            if (!c) return '';
             const st = getCableStatus(l.id);
-            const x1 = Number(nA.x) + 78;
-            const y1 = Number(nA.y) + 46;
-            const x2 = Number(nB.x) + 78;
-            const y2 = Number(nB.y) + 46;
-            const mx = (x1 + x2) / 2;
-            const my = (y1 + y2) / 2 - 8;
             return `
-                <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="wb-cable-line wb-cable-${st}" data-svg-cable="${esc(l.id)}"></line>
-                <text x="${mx}" y="${my}" text-anchor="middle" class="wb-cable-label">${esc(l.fromPort)} ↔ ${esc(l.toPort)}</text>
+                <line x1="${c.x1}" y1="${c.y1}" x2="${c.x2}" y2="${c.y2}" class="wb-cable-line wb-cable-${st}" data-svg-cable="${esc(l.id)}"></line>
+                <text x="${c.mx}" y="${c.my}" text-anchor="middle" class="wb-cable-label" data-svg-label="${esc(l.id)}">${esc(l.fromPort)} ↔ ${esc(l.toPort)}</text>
             `;
         }).join('');
 
@@ -2594,6 +2694,7 @@
                 : (attached.some((l) => getCableStatus(l.id) === 'yellow') ? 'yellow' : 'gray');
 
             let subtitle = '';
+            let actionBtnHtml = '';
             if (n.type === 'router') {
                 const e1 = getActiveRouterIpForPort('ether1')?.address || '-';
                 const e2 = getActiveRouterIpForPort('ether2')?.address || '-';
@@ -2601,16 +2702,38 @@
             } else if (n.type === 'pc') {
                 const pc = state.topology.pcs[n.id];
                 subtitle = `<span class="text-info font-monospace">${esc(pc?.ip || 'No IP')} (${(pc?.mode || 'dhcp').toUpperCase()})</span>`;
+                actionBtnHtml = `<button type="button" class="btn btn-primary btn-sm py-0 px-2" style="font-size:0.66rem;line-height:1.45;" data-open-pc-btn="${esc(n.id)}">Buka PC</button>`;
+            } else if (n.type === 'switch') {
+                const sw = state.topology.switches?.[n.id];
+                const activePorts = (sw?.ports || []).filter((p) => p.enabled).length;
+                subtitle = sw?.vlanEnabled
+                    ? `<span class="text-info">VLAN ON</span> &bull; ${activePorts} port`
+                    : `${activePorts} port aktif`;
+                actionBtnHtml = `<button type="button" class="btn btn-secondary btn-sm py-0 px-2" style="font-size:0.66rem;line-height:1.45;" data-open-switch-btn="${esc(n.id)}">Konfig</button>`;
+            } else if (n.type === 'ap') {
+                const ap = state.topology.aps?.[n.id];
+                subtitle = ap?.enabled
+                    ? `<span class="text-success text-truncate d-inline-block" style="max-width:130px;">${esc(ap.ssid)}</span>`
+                    : '<span class="text-danger">Radio OFF</span>';
+                actionBtnHtml = `<button type="button" class="btn btn-success btn-sm py-0 px-2" style="font-size:0.66rem;line-height:1.45;" data-open-ap-btn="${esc(n.id)}">Konfig</button>`;
             } else if (n.type === 'isp') {
                 subtitle = 'Internet / 8.8.8.8';
             } else {
                 subtitle = esc(n.type.toUpperCase());
             }
 
-            const titleText = n.type === 'router' ? state.identity : n.label;
+            const titleText = n.type === 'router'
+                ? state.identity
+                : (n.type === 'switch' ? (state.topology.switches?.[n.id]?.name || n.label)
+                    : (n.type === 'ap' ? (state.topology.aps?.[n.id]?.name || n.label) : n.label));
+
+            const openAttr = n.type === 'pc'
+                ? `data-open-pc-id="${esc(n.id)}"`
+                : (n.type === 'switch' ? `data-open-switch-id="${esc(n.id)}"`
+                    : (n.type === 'ap' ? `data-open-ap-id="${esc(n.id)}"` : ''));
 
             return `
-                <div class="wb-node" style="left:${Number(n.x)}px;top:${Number(n.y)}px;width:156px;${n.type === 'pc' ? 'cursor:pointer;' : ''}" ${n.type === 'pc' ? `data-open-pc-id="${esc(n.id)}"` : ''}>
+                <div class="wb-node" data-node-id="${esc(n.id)}" style="left:${Number(n.x)}px;top:${Number(n.y)}px;width:${NODE_W}px;" ${openAttr} title="Geser untuk memindahkan perangkat">
                     <div class="wb-node-icon"><i class="bi ${iconCls}"></i></div>
                     <div class="fw-bold small text-white text-truncate" title="${esc(titleText)}">${esc(titleText)}</div>
                     <div class="text-white-50" style="font-size:0.68rem;">${subtitle}</div>
@@ -2618,7 +2741,7 @@
                         <button type="button" class="wb-port-btn ${isSel}" data-connect-node="${esc(n.id)}" title="Klik 2 perangkat untuk sambung/putus kabel">
                             <span class="wb-port-dot ${dotCls(bestStatus)}"></span>Kabel
                         </button>
-                        ${n.type === 'pc' ? '<span class="badge bg-primary" style="font-size:0.66rem;">Buka PC</span>' : ''}
+                        ${actionBtnHtml}
                     </div>
                 </div>
             `;
@@ -2647,9 +2770,9 @@
                 </div>
 
                 <div class="wb-topo-stage ${topoCollapsed ? 'is-collapsed' : ''}" id="wbTopoStage">
-                    <div class="wb-topo-zoom-shell" id="wbTopoZoomShell" style="width:${Math.round(720 * topoZoom)}px;height:${Math.round(340 * topoZoom)}px;">
-                    <div class="wb-topo-board" id="wbTopoBoard" style="height:340px;transform:scale(${topoZoom});">
-                        <svg class="wb-topo-svg" viewBox="0 0 720 340" preserveAspectRatio="none">
+                    <div class="wb-topo-zoom-shell" id="wbTopoZoomShell" style="width:${Math.round(boardSize.w * topoZoom)}px;height:${Math.round(boardSize.h * topoZoom)}px;">
+                    <div class="wb-topo-board" id="wbTopoBoard" style="width:${boardSize.w}px;height:${boardSize.h}px;transform:scale(${topoZoom});">
+                        <svg class="wb-topo-svg" id="wbTopoSvg" viewBox="0 0 ${boardSize.w} ${boardSize.h}" preserveAspectRatio="none">
                             ${svgLinesHtml}
                         </svg>
                         ${nodesHtml}
@@ -2663,22 +2786,55 @@
                         <span><span class="wb-port-dot dot-yellow me-1"></span>Kuning: Tersambung fisik</span>
                         <span><span class="wb-port-dot dot-green me-1"></span>Hijau: Terhubung &amp; Aktif</span>
                     </div>
-                    <span class="text-info">${selectedPort ? 'Pilih perangkat tujuan untuk sambung/putus kabel...' : 'Mode: ' + (state.topology.mode === 'rakit_sendiri' ? 'Rakit Sendiri' : 'Terhubung') + ' &bull; Klik PC untuk buka CMD/IP'}</span>
+                    <span class="text-info">${selectedPort ? 'Pilih perangkat tujuan untuk sambung/putus kabel...' : 'Geser perangkat / latar untuk atur posisi &bull; Mode: ' + (state.topology.mode === 'rakit_sendiri' ? 'Rakit Sendiri' : 'Terhubung')}</span>
                 </div>
             </div>
         `;
 
+        const shellEl = bodyEl.querySelector('#wbTopoZoomShell');
+        const boardEl = bodyEl.querySelector('#wbTopoBoard');
+        const svgEl = bodyEl.querySelector('#wbTopoSvg');
+        const fitBtn = bodyEl.querySelector('#btn-topo-zoom-fit');
+
+        const syncBoardDimensions = () => {
+            boardSize = computeBoardSize();
+            if (shellEl) {
+                shellEl.style.width = `${Math.round(boardSize.w * topoZoom)}px`;
+                shellEl.style.height = `${Math.round(boardSize.h * topoZoom)}px`;
+            }
+            if (boardEl) {
+                boardEl.style.width = `${boardSize.w}px`;
+                boardEl.style.height = `${boardSize.h}px`;
+            }
+            if (svgEl) {
+                svgEl.setAttribute('viewBox', `0 0 ${boardSize.w} ${boardSize.h}`);
+            }
+        };
+
+        const redrawSvgCables = () => {
+            links.forEach((l) => {
+                const c = getCableCoords(l);
+                if (!c) return;
+                const line = svgEl?.querySelector(`[data-svg-cable="${CSS.escape(l.id)}"]`);
+                if (line) {
+                    line.setAttribute('x1', c.x1);
+                    line.setAttribute('y1', c.y1);
+                    line.setAttribute('x2', c.x2);
+                    line.setAttribute('y2', c.y2);
+                }
+                const label = svgEl?.querySelector(`[data-svg-label="${CSS.escape(l.id)}"]`);
+                if (label) {
+                    label.setAttribute('x', c.mx);
+                    label.setAttribute('y', c.my);
+                }
+            });
+        };
+
         // Bind Zoom, Fit, Collapse & Drag-to-Pan
         const applyTopoZoom = (nextZoom) => {
-            topoZoom = Math.min(1.4, Math.max(0.4, Number(nextZoom.toFixed(2))));
-            const shell = bodyEl.querySelector('#wbTopoZoomShell');
-            const board = bodyEl.querySelector('#wbTopoBoard');
-            const fitBtn = bodyEl.querySelector('#btn-topo-zoom-fit');
-            if (shell) {
-                shell.style.width = `${Math.round(720 * topoZoom)}px`;
-                shell.style.height = `${Math.round(340 * topoZoom)}px`;
-            }
-            if (board) board.style.transform = `scale(${topoZoom})`;
+            topoZoom = Math.min(1.5, Math.max(0.4, Number(nextZoom.toFixed(2))));
+            syncBoardDimensions();
+            if (boardEl) boardEl.style.transform = `scale(${topoZoom})`;
             if (fitBtn) fitBtn.textContent = `${Math.round(topoZoom * 100)}%`;
         };
 
@@ -2686,8 +2842,8 @@
         bodyEl.querySelector('#btn-topo-zoom-in')?.addEventListener('click', () => applyTopoZoom(topoZoom + 0.1));
         bodyEl.querySelector('#btn-topo-zoom-fit')?.addEventListener('click', () => {
             const stage = bodyEl.querySelector('#wbTopoStage');
-            const availW = stage ? Math.max(280, stage.clientWidth - 32) : 720;
-            const fit = Math.min(1, Math.max(0.42, availW / 720));
+            const availW = stage ? Math.max(280, stage.clientWidth - 32) : boardSize.w;
+            const fit = Math.min(1, Math.max(0.42, availW / boardSize.w));
             applyTopoZoom(fit);
         });
         bodyEl.querySelector('#btn-topo-collapse')?.addEventListener('click', () => {
@@ -2695,6 +2851,7 @@
             renderWindowContent('topology');
         });
 
+        // Drag-to-Pan on empty background
         const stageEl = bodyEl.querySelector('#wbTopoStage');
         if (stageEl) {
             let panning = false;
@@ -2703,16 +2860,17 @@
             let startScrollL = 0;
             let startScrollT = 0;
 
-            stageEl.addEventListener('mousedown', (e) => {
-                if (e.target.closest('button, .wb-node, .wb-cable-line')) return;
+            stageEl.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0 || e.target.closest('button, .wb-node, .wb-cable-line')) return;
                 panning = true;
                 panStartX = e.clientX;
                 panStartY = e.clientY;
                 startScrollL = stageEl.scrollLeft;
                 startScrollT = stageEl.scrollTop;
                 stageEl.classList.add('is-panning');
+                stageEl.setPointerCapture?.(e.pointerId);
             });
-            stageEl.addEventListener('mousemove', (e) => {
+            stageEl.addEventListener('pointermove', (e) => {
                 if (!panning) return;
                 stageEl.scrollLeft = startScrollL - (e.clientX - panStartX);
                 stageEl.scrollTop = startScrollT - (e.clientY - panStartY);
@@ -2721,9 +2879,65 @@
                 panning = false;
                 stageEl.classList.remove('is-panning');
             };
-            stageEl.addEventListener('mouseup', stopPan);
-            stageEl.addEventListener('mouseleave', stopPan);
+            stageEl.addEventListener('pointerup', stopPan);
+            stageEl.addEventListener('pointercancel', stopPan);
         }
+
+        // Drag individual topology nodes (mouse & touch)
+        bodyEl.querySelectorAll('.wb-node[data-node-id]').forEach((nodeEl) => {
+            const nodeId = nodeEl.dataset.nodeId;
+            const nodeObj = nodes.find((n) => n.id === nodeId);
+            if (!nodeObj) return;
+
+            let dragging = false;
+            let moved = false;
+            let startX = 0;
+            let startY = 0;
+            let origX = 0;
+            let origY = 0;
+
+            nodeEl.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0 || e.target.closest('button')) return;
+                e.stopPropagation();
+                dragging = true;
+                moved = false;
+                startX = e.clientX;
+                startY = e.clientY;
+                origX = Number(nodeObj.x) || 0;
+                origY = Number(nodeObj.y) || 0;
+                nodeEl.classList.add('is-dragging');
+                nodeEl.setPointerCapture?.(e.pointerId);
+            });
+
+            nodeEl.addEventListener('pointermove', (e) => {
+                if (!dragging) return;
+                const dx = (e.clientX - startX) / (topoZoom || 1);
+                const dy = (e.clientY - startY) / (topoZoom || 1);
+                if (!moved && Math.hypot(dx, dy) < 4) return;
+                moved = true;
+                const nextX = Math.max(8, Math.round(origX + dx));
+                const nextY = Math.max(8, Math.round(origY + dy));
+                nodeObj.x = nextX;
+                nodeObj.y = nextY;
+                nodeEl.style.left = `${nextX}px`;
+                nodeEl.style.top = `${nextY}px`;
+                syncBoardDimensions();
+                redrawSvgCables();
+            });
+
+            const finishDrag = () => {
+                if (!dragging) return;
+                dragging = false;
+                nodeEl.classList.remove('is-dragging');
+                if (moved) {
+                    nodeEl.dataset.justDragged = '1';
+                    setTimeout(() => { delete nodeEl.dataset.justDragged; }, 80);
+                }
+            };
+
+            nodeEl.addEventListener('pointerup', finishDrag);
+            nodeEl.addEventListener('pointercancel', finishDrag);
+        });
 
         // Bind quick cable toggles
         bodyEl.querySelectorAll('[data-quick-cable]').forEach((btn) => {
@@ -2753,8 +2967,46 @@
             });
         });
 
+        bodyEl.querySelectorAll('[data-open-pc-btn]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openPcWindow(btn.dataset.openPcBtn);
+            });
+        });
+
+        bodyEl.querySelectorAll('[data-open-switch-btn]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openSwitchWindow(btn.dataset.openSwitchBtn);
+            });
+        });
+
+        bodyEl.querySelectorAll('[data-open-ap-btn]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openApWindow(btn.dataset.openApBtn);
+            });
+        });
+
         bodyEl.querySelectorAll('[data-open-pc-id]').forEach((node) => {
-            node.addEventListener('click', () => openPcWindow(node.dataset.openPcId));
+            node.addEventListener('click', () => {
+                if (node.dataset.justDragged === '1') return;
+                openPcWindow(node.dataset.openPcId);
+            });
+        });
+
+        bodyEl.querySelectorAll('[data-open-switch-id]').forEach((node) => {
+            node.addEventListener('click', () => {
+                if (node.dataset.justDragged === '1') return;
+                openSwitchWindow(node.dataset.openSwitchId);
+            });
+        });
+
+        bodyEl.querySelectorAll('[data-open-ap-id]').forEach((node) => {
+            node.addEventListener('click', () => {
+                if (node.dataset.justDragged === '1') return;
+                openApWindow(node.dataset.openApId);
+            });
         });
     }
 
@@ -3035,6 +3287,403 @@ Ketik "ipconfig", "ping 8.8.8.8", "ping [gateway]", atau "help".
             pc.dns = fd.dns.trim();
             refreshAllOpenWindows();
             showToast(`Static IP ${pc.name} disimpan (${pc.ip || 'kosong'}).`);
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // Switch (Manageable) Configuration Panel
+    // -------------------------------------------------------------------------
+    function renderSwitchClient(bodyEl, key, swKey) {
+        const win = openWindows.get(key);
+        const sw = state.topology.switches?.[swKey];
+        if (!sw) {
+            bodyEl.innerHTML = '<div class="p-3 text-muted small">Data Switch tidak ditemukan.</div>';
+            return;
+        }
+        const tab = win.subtab || 'ports';
+        const attachedLinks = (state.topology.links || []).filter((l) => l.from === swKey || l.to === swKey);
+        const connectedPorts = new Set(
+            attachedLinks
+                .filter((l) => l.connected)
+                .map((l) => (l.from === swKey ? l.fromPort : l.toPort))
+        );
+
+        const subtabsHtml = `
+            <div class="wb-subtabs">
+                <button type="button" class="wb-subtab-btn ${tab === 'ports' ? 'active' : ''}" data-sw-tab="ports"><i class="bi bi-ethernet me-1"></i>Port &amp; VLAN</button>
+                <button type="button" class="wb-subtab-btn ${tab === 'general' ? 'active' : ''}" data-sw-tab="general"><i class="bi bi-sliders me-1"></i>Pengaturan Umum</button>
+            </div>
+        `;
+
+        if (tab === 'general') {
+            bodyEl.innerHTML = `
+                ${subtabsHtml}
+                <div class="p-3 overflow-auto flex-grow-1">
+                    <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                        <div>
+                            <div class="fw-bold small">${esc(sw.name)}</div>
+                            <div class="text-muted" style="font-size:0.75rem;">Kabel terhubung: <strong>${attachedLinks.filter((l) => l.connected).length} / ${attachedLinks.length}</strong></div>
+                        </div>
+                        <span class="badge ${sw.vlanEnabled ? 'bg-info text-dark' : 'bg-secondary'}">${sw.vlanEnabled ? 'VLAN Filtering: ON' : 'Uncontrolled / Switch L2'}</span>
+                    </div>
+                    <form id="swGeneralForm-${esc(swKey)}" class="row g-2">
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1">Nama / Hostname Switch</label>
+                            <input type="text" name="name" class="form-control form-control-sm" value="${esc(sw.name)}" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1">Management IP (Opsional, CIDR)</label>
+                            <input type="text" name="mgmtIp" class="form-control form-control-sm font-monospace" value="${esc(sw.mgmtIp)}" placeholder="Contoh: 192.168.10.2/24">
+                        </div>
+                        <div class="col-12 pt-1">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" role="switch" id="swVlanToggle-${esc(swKey)}" name="vlanEnabled" ${sw.vlanEnabled ? 'checked' : ''}>
+                                <label class="form-check-label small fw-semibold" for="swVlanToggle-${esc(swKey)}">Aktifkan Mode Managed VLAN (802.1Q)</label>
+                            </div>
+                            <div class="form-text" style="font-size:0.74rem;">Saat aktif, setiap port dapat diatur sebagai mode <code>access</code> atau <code>trunk</code> dengan VLAN ID (1–4094).</div>
+                        </div>
+                        <div class="col-12 pt-2">
+                            <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check2 me-1"></i>Simpan Pengaturan</button>
+                        </div>
+                    </form>
+                </div>
+            `;
+
+            bodyEl.querySelectorAll('[data-sw-tab]').forEach((b) => {
+                b.addEventListener('click', () => {
+                    win.subtab = b.dataset.swTab;
+                    renderWindowContent(key);
+                });
+            });
+
+            bodyEl.querySelector(`#swGeneralForm-${CSS.escape(swKey)}`)?.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const mgmtIp = String(fd.get('mgmtIp') || '').trim();
+                if (mgmtIp && !isValidCidr(mgmtIp)) {
+                    showToast('Format Management IP harus CIDR valid (contoh: 192.168.10.2/24).', 'error');
+                    return;
+                }
+                sw.name = String(fd.get('name') || '').trim() || sw.name;
+                sw.mgmtIp = mgmtIp;
+                sw.vlanEnabled = fd.get('vlanEnabled') === 'on';
+                if (WINDOW_DEFS[key]) {
+                    WINDOW_DEFS[key].title = `Switch: ${sw.name}`;
+                    const titleEl = win.el.querySelector('.wb-win-title span');
+                    if (titleEl) titleEl.textContent = WINDOW_DEFS[key].title;
+                }
+                refreshAllOpenWindows();
+                showToast(`Pengaturan ${sw.name} disimpan.`);
+            });
+            return;
+        }
+
+        const rowsHtml = sw.ports.map((p, idx) => {
+            const linked = connectedPorts.has(p.name);
+            return `
+                <tr>
+                    <td class="font-monospace fw-semibold">
+                        <span class="wb-port-dot ${!p.enabled ? '' : (linked ? 'dot-green' : 'dot-yellow')} me-1" title="${!p.enabled ? 'Disabled' : (linked ? 'Link Up' : 'No Cable')}"></span>
+                        ${esc(p.name)}
+                    </td>
+                    <td class="text-center">
+                        <input type="checkbox" class="form-check-input" data-sw-port-enabled="${idx}" ${p.enabled ? 'checked' : ''} title="Aktifkan/Nonaktifkan port">
+                    </td>
+                    <td>
+                        <select class="form-select form-select-sm py-0" data-sw-port-mode="${idx}" ${sw.vlanEnabled ? '' : 'disabled'}>
+                            <option value="access" ${p.mode === 'access' ? 'selected' : ''}>access</option>
+                            <option value="trunk" ${p.mode === 'trunk' ? 'selected' : ''}>trunk</option>
+                        </select>
+                    </td>
+                    <td style="width:92px;">
+                        <input type="number" min="1" max="4094" class="form-control form-control-sm py-0 font-monospace" data-sw-port-vlan="${idx}" value="${Number(p.vlanId) || 1}" ${sw.vlanEnabled ? '' : 'disabled'}>
+                    </td>
+                    <td>
+                        <input type="text" class="form-control form-control-sm py-0" data-sw-port-comment="${idx}" value="${esc(p.comment || '')}" placeholder="Keterangan...">
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        bodyEl.innerHTML = `
+            ${subtabsHtml}
+            <div class="wb-toolbar">
+                <span class="small fw-semibold"><i class="bi bi-hdd-network me-1 text-primary"></i>${esc(sw.name)}</span>
+                <div class="form-check form-switch m-0 ms-auto">
+                    <input class="form-check-input" type="checkbox" role="switch" id="swQuickVlan-${esc(swKey)}" ${sw.vlanEnabled ? 'checked' : ''}>
+                    <label class="form-check-label small" for="swQuickVlan-${esc(swKey)}">VLAN Filtering</label>
+                </div>
+            </div>
+            <div class="wb-table-wrap flex-grow-1 overflow-auto">
+                <table class="table table-sm table-hover wb-table mb-0 align-middle">
+                    <thead>
+                        <tr>
+                            <th>Port</th>
+                            <th class="text-center">On</th>
+                            <th>Mode</th>
+                            <th>VLAN ID</th>
+                            <th>Comment</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                </table>
+            </div>
+            <div class="px-2 py-1 border-top bg-light d-flex justify-content-between align-items-center small text-muted" style="font-size:0.74rem;">
+                <span><span class="wb-port-dot dot-green me-1"></span>Link Up &nbsp; <span class="wb-port-dot dot-yellow me-1"></span>Standby &nbsp; <span class="wb-port-dot me-1"></span>Disabled</span>
+                <button type="button" class="btn btn-primary btn-sm py-0 px-2" id="btnSaveSwPorts-${esc(swKey)}"><i class="bi bi-check2 me-1"></i>Terapkan Port</button>
+            </div>
+        `;
+
+        bodyEl.querySelectorAll('[data-sw-tab]').forEach((b) => {
+            b.addEventListener('click', () => {
+                win.subtab = b.dataset.swTab;
+                renderWindowContent(key);
+            });
+        });
+
+        bodyEl.querySelector(`#swQuickVlan-${CSS.escape(swKey)}`)?.addEventListener('change', (e) => {
+            sw.vlanEnabled = e.target.checked;
+            refreshAllOpenWindows();
+            showToast(`VLAN Filtering ${sw.name} ${sw.vlanEnabled ? 'diaktifkan' : 'dinonaktifkan'}.`);
+        });
+
+        bodyEl.querySelector(`#btnSaveSwPorts-${CSS.escape(swKey)}`)?.addEventListener('click', () => {
+            sw.ports.forEach((p, idx) => {
+                const en = bodyEl.querySelector(`[data-sw-port-enabled="${idx}"]`);
+                const md = bodyEl.querySelector(`[data-sw-port-mode="${idx}"]`);
+                const vl = bodyEl.querySelector(`[data-sw-port-vlan="${idx}"]`);
+                const cm = bodyEl.querySelector(`[data-sw-port-comment="${idx}"]`);
+                p.enabled = en ? en.checked : p.enabled;
+                p.mode = md?.value === 'trunk' ? 'trunk' : 'access';
+                p.vlanId = Math.min(4094, Math.max(1, Number(vl?.value) || 1));
+                p.comment = (cm?.value || '').trim();
+            });
+            refreshAllOpenWindows();
+            showToast(`Konfigurasi port ${sw.name} disimpan.`);
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // Access Point (AP) Configuration Panel
+    // -------------------------------------------------------------------------
+    function renderApClient(bodyEl, key, apKey) {
+        const win = openWindows.get(key);
+        const ap = state.topology.aps?.[apKey];
+        if (!ap) {
+            bodyEl.innerHTML = '<div class="p-3 text-muted small">Data Access Point tidak ditemukan.</div>';
+            return;
+        }
+        const tab = win.subtab || 'wireless';
+        const attachedLinks = (state.topology.links || []).filter((l) => l.from === apKey || l.to === apKey);
+        const uplinkActive = attachedLinks.some((l) => l.connected);
+
+        const subtabsHtml = `
+            <div class="wb-subtabs">
+                <button type="button" class="wb-subtab-btn ${tab === 'wireless' ? 'active' : ''}" data-ap-tab="wireless"><i class="bi bi-wifi me-1"></i>Wireless / Wi-Fi</button>
+                <button type="button" class="wb-subtab-btn ${tab === 'network' ? 'active' : ''}" data-ap-tab="network"><i class="bi bi-diagram-2 me-1"></i>Jaringan / IP</button>
+            </div>
+        `;
+
+        if (tab === 'network') {
+            bodyEl.innerHTML = `
+                ${subtabsHtml}
+                <div class="p-3 overflow-auto flex-grow-1">
+                    <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                        <div>
+                            <div class="fw-bold small">${esc(ap.name)}</div>
+                            <div class="text-muted" style="font-size:0.75rem;">Uplink Kabel: ${uplinkActive ? '<span class="text-success fw-semibold">Connected</span>' : '<span class="text-danger fw-semibold">Disconnected</span>'}</div>
+                        </div>
+                        <span class="badge ${ap.enabled ? 'bg-success' : 'bg-danger'}">${ap.enabled ? 'Radio ON' : 'Radio OFF'}</span>
+                    </div>
+                    <form id="apNetForm-${esc(apKey)}" class="row g-2">
+                        <div class="col-12 mb-1">
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="radio" name="ipMode" id="apDhcp-${esc(apKey)}" value="dhcp" ${ap.ipMode === 'dhcp' ? 'checked' : ''}>
+                                <label class="form-check-label small fw-semibold" for="apDhcp-${esc(apKey)}">DHCP Client</label>
+                            </div>
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="radio" name="ipMode" id="apStatic-${esc(apKey)}" value="static" ${ap.ipMode === 'static' ? 'checked' : ''}>
+                                <label class="form-check-label small fw-semibold" for="apStatic-${esc(apKey)}">Static IP</label>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold mb-1">IP Address Management</label>
+                            <input type="text" name="ip" class="form-control form-control-sm font-monospace" value="${esc(ap.ip)}" placeholder="192.168.10.254" ${ap.ipMode === 'dhcp' ? 'disabled' : ''}>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold mb-1">Subnet Mask</label>
+                            <input type="text" name="mask" class="form-control form-control-sm font-monospace" value="${esc(ap.mask || '255.255.255.0')}" ${ap.ipMode === 'dhcp' ? 'disabled' : ''}>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1">Default Gateway</label>
+                            <input type="text" name="gateway" class="form-control form-control-sm font-monospace" value="${esc(ap.gateway)}" placeholder="192.168.10.1" ${ap.ipMode === 'dhcp' ? 'disabled' : ''}>
+                        </div>
+                        <div class="col-12 pt-2">
+                            <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check2 me-1"></i>Simpan Jaringan AP</button>
+                        </div>
+                    </form>
+                </div>
+            `;
+
+            bodyEl.querySelectorAll('[data-ap-tab]').forEach((b) => {
+                b.addEventListener('click', () => {
+                    win.subtab = b.dataset.apTab;
+                    renderWindowContent(key);
+                });
+            });
+
+            bodyEl.querySelectorAll('input[name="ipMode"]').forEach((radio) => {
+                radio.addEventListener('change', () => {
+                    ap.ipMode = radio.value;
+                    renderWindowContent(key);
+                });
+            });
+
+            bodyEl.querySelector(`#apNetForm-${CSS.escape(apKey)}`)?.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const fd = Object.fromEntries(new FormData(e.target).entries());
+                if (ap.ipMode === 'static' && fd.ip && ipToInt(fd.ip) === null) {
+                    showToast('Format IP Address AP tidak valid.', 'error');
+                    return;
+                }
+                if (ap.ipMode === 'static') {
+                    ap.ip = (fd.ip || '').trim();
+                    ap.mask = (fd.mask || '').trim() || '255.255.255.0';
+                    ap.gateway = (fd.gateway || '').trim();
+                }
+                refreshAllOpenWindows();
+                showToast(`Pengaturan jaringan ${ap.name} disimpan.`);
+            });
+            return;
+        }
+
+        const channels24 = [1, 6, 11];
+        const channels5 = [36, 40, 44, 48, 149, 153, 157, 161];
+        const channelList = ap.band === '5ghz' ? channels5 : channels24;
+        const channelOpts = channelList.map((ch) => `<option value="${ch}" ${Number(ap.channel) === ch ? 'selected' : ''}>Channel ${ch}</option>`).join('');
+
+        bodyEl.innerHTML = `
+            ${subtabsHtml}
+            <div class="p-3 overflow-auto flex-grow-1">
+                <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                    <div>
+                        <div class="fw-bold small">${esc(ap.name)}</div>
+                        <div class="text-muted" style="font-size:0.75rem;">SSID Aktif: <strong class="text-dark">${esc(ap.ssid)}</strong> &bull; ${esc(ap.band === '5ghz' ? '5 GHz' : '2.4 GHz')}</div>
+                    </div>
+                    <div class="form-check form-switch m-0">
+                        <input class="form-check-input" type="checkbox" role="switch" id="apRadioToggle-${esc(apKey)}" ${ap.enabled ? 'checked' : ''}>
+                        <label class="form-check-label small fw-semibold" for="apRadioToggle-${esc(apKey)}">${ap.enabled ? 'ON' : 'OFF'}</label>
+                    </div>
+                </div>
+                <form id="apWifiForm-${esc(apKey)}" class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1">Nama Perangkat</label>
+                        <input type="text" name="name" class="form-control form-control-sm" value="${esc(ap.name)}" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1">Mode Operasi</label>
+                        <select name="mode" class="form-select form-select-sm">
+                            <option value="ap_bridge" ${ap.mode === 'ap_bridge' ? 'selected' : ''}>AP Bridge</option>
+                            <option value="repeater" ${ap.mode === 'repeater' ? 'selected' : ''}>Repeater / WDS</option>
+                            <option value="router" ${ap.mode === 'router' ? 'selected' : ''}>Wireless Router</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold mb-1">SSID (Nama Wi-Fi)</label>
+                        <input type="text" name="ssid" class="form-control form-control-sm font-monospace" value="${esc(ap.ssid)}" required maxlength="32">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1">Frekuensi (Band)</label>
+                        <select name="band" class="form-select form-select-sm" id="apBandSel-${esc(apKey)}">
+                            <option value="2.4ghz" ${ap.band === '2.4ghz' ? 'selected' : ''}>2.4 GHz (802.11b/g/n)</option>
+                            <option value="5ghz" ${ap.band === '5ghz' ? 'selected' : ''}>5 GHz (802.11a/n/ac)</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1">Channel</label>
+                        <select name="channel" class="form-select form-select-sm">${channelOpts}</select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1">Keamanan</label>
+                        <select name="security" class="form-select form-select-sm" id="apSecSel-${esc(apKey)}">
+                            <option value="wpa2-psk" ${ap.security === 'wpa2-psk' ? 'selected' : ''}>WPA2-PSK (AES)</option>
+                            <option value="open" ${ap.security === 'open' ? 'selected' : ''}>Open (Tanpa Password)</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1">Password Wi-Fi</label>
+                        <div class="input-group input-group-sm">
+                            <input type="password" name="password" id="apPwdIn-${esc(apKey)}" class="form-control font-monospace" value="${esc(ap.password)}" placeholder="Min. 8 karakter" ${ap.security === 'open' ? 'disabled' : ''}>
+                            <button type="button" class="btn btn-outline-secondary" id="apPwdEye-${esc(apKey)}" title="Tampilkan/Sembunyikan" ${ap.security === 'open' ? 'disabled' : ''}><i class="bi bi-eye"></i></button>
+                        </div>
+                    </div>
+                    <div class="col-12 pt-2 d-flex gap-2">
+                        <button type="submit" class="btn btn-success btn-sm"><i class="bi bi-check2 me-1"></i>Simpan Konfigurasi Wi-Fi</button>
+                    </div>
+                </form>
+            </div>
+        `;
+
+        bodyEl.querySelectorAll('[data-ap-tab]').forEach((b) => {
+            b.addEventListener('click', () => {
+                win.subtab = b.dataset.apTab;
+                renderWindowContent(key);
+            });
+        });
+
+        bodyEl.querySelector(`#apRadioToggle-${CSS.escape(apKey)}`)?.addEventListener('change', (e) => {
+            ap.enabled = e.target.checked;
+            syncAllPcDhcp();
+            refreshAllOpenWindows();
+            showToast(`Radio Wi-Fi ${ap.name} ${ap.enabled ? 'dinyalakan' : 'dimatikan'}.`, ap.enabled ? 'success' : 'warning');
+        });
+
+        bodyEl.querySelector(`#apBandSel-${CSS.escape(apKey)}`)?.addEventListener('change', (e) => {
+            ap.band = e.target.value;
+            ap.channel = ap.band === '5ghz' ? 36 : 6;
+            renderWindowContent(key);
+        });
+
+        bodyEl.querySelector(`#apSecSel-${CSS.escape(apKey)}`)?.addEventListener('change', (e) => {
+            ap.security = e.target.value;
+            renderWindowContent(key);
+        });
+
+        bodyEl.querySelector(`#apPwdEye-${CSS.escape(apKey)}`)?.addEventListener('click', (e) => {
+            const input = bodyEl.querySelector(`#apPwdIn-${CSS.escape(apKey)}`);
+            if (!input) return;
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            e.currentTarget.innerHTML = show ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+        });
+
+        bodyEl.querySelector(`#apWifiForm-${CSS.escape(apKey)}`)?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const fd = Object.fromEntries(new FormData(e.target).entries());
+            const ssid = String(fd.ssid || '').trim();
+            if (!ssid) {
+                showToast('SSID Wi-Fi tidak boleh kosong.', 'error');
+                return;
+            }
+            if (ap.security === 'wpa2-psk' && String(fd.password || '').length < 8) {
+                showToast('Password WPA2-PSK minimal 8 karakter.', 'error');
+                return;
+            }
+            ap.name = String(fd.name || '').trim() || ap.name;
+            ap.mode = fd.mode || 'ap_bridge';
+            ap.ssid = ssid;
+            ap.band = fd.band === '5ghz' ? '5ghz' : '2.4ghz';
+            ap.channel = Number(fd.channel) || (ap.band === '5ghz' ? 36 : 6);
+            if (ap.security === 'wpa2-psk') {
+                ap.password = String(fd.password || '');
+            }
+            if (WINDOW_DEFS[key]) {
+                WINDOW_DEFS[key].title = `AP: ${ap.name}`;
+                const titleEl = win.el.querySelector('.wb-win-title span');
+                if (titleEl) titleEl.textContent = WINDOW_DEFS[key].title;
+            }
+            refreshAllOpenWindows();
+            showToast(`Konfigurasi Wi-Fi ${ap.name} (SSID: ${ap.ssid}) disimpan.`);
         });
     }
 
