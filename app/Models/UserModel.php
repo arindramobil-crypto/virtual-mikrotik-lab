@@ -15,10 +15,13 @@ class UserModel extends Model
     protected $allowedFields    = [
         'nama',
         'nis_nip',
+        'nis',
         'username',
         'password',
         'role',
+        'class_id',
         'kelas',
+        'status_aktif',
         'created_at',
     ];
 

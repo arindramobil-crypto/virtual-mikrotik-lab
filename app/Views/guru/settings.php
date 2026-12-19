@@ -83,6 +83,14 @@ $currentLogo = $settings['school_logo'] ?? '';
                         <?php endif; ?>
                     </div>
 
+                    <div class="mb-4 p-3 border rounded bg-light">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="allow_public_register" name="allow_public_register" value="1" <?= ($settings['allow_public_register'] ?? '0') === '1' ? 'checked' : '' ?>>
+                            <label class="form-check-label fw-semibold" for="allow_public_register">Izinkan Pendaftaran Mandiri Siswa (Register Publik)</label>
+                        </div>
+                        <div class="form-text mb-0">Jika dimatikan (disarankan), halaman <code>/register</code> dinonaktifkan dan hanya akun siswa yang dibuat oleh Guru di menu <strong>Siswa</strong> yang dapat login.</div>
+                    </div>
+
                     <button type="submit" class="btn btn-primary fw-semibold px-4">
                         <i class="bi bi-save me-1"></i>Simpan Pengaturan
                     </button>

@@ -45,6 +45,22 @@ $routes->group('guru', ['filter' => ['auth', 'role:admin']], static function ($r
     $routes->post('settings', 'Guru\DashboardController::saveSettings');
 });
 
+// Route Manajemen Kelas & Akun Siswa (role: admin)
+$routes->group('admin', ['filter' => ['auth', 'role:admin']], static function ($routes) {
+    $routes->get('classes', 'Admin\ClassController::index');
+    $routes->post('classes', 'Admin\ClassController::store');
+    $routes->post('classes/(:num)/update', 'Admin\ClassController::update/$1');
+    $routes->post('classes/(:num)/delete', 'Admin\ClassController::delete/$1');
+
+    $routes->get('students', 'Admin\StudentController::index');
+    $routes->post('students', 'Admin\StudentController::store');
+    $routes->post('students/(:num)/update', 'Admin\StudentController::update/$1');
+    $routes->post('students/(:num)/reset-password', 'Admin\StudentController::resetPassword/$1');
+    $routes->post('students/(:num)/toggle-status', 'Admin\StudentController::toggleStatus/$1');
+    $routes->get('students/template-csv', 'Admin\StudentController::templateCsv');
+    $routes->post('students/import-csv', 'Admin\StudentController::importCsv');
+});
+
 // Route khusus Siswa (role: siswa)
 $routes->group('siswa', ['filter' => ['auth', 'role:siswa']], static function ($routes) {
     $routes->get('dashboard', 'Siswa\DashboardController::index');

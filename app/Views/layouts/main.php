@@ -79,6 +79,16 @@
                             </a>
                         </li>
                         <li class="nav-item">
+                            <a class="nav-link <?= str_starts_with(uri_string(), 'admin/classes') ? 'active fw-semibold' : '' ?>" href="<?= site_url('admin/classes') ?>">
+                                <i class="bi bi-building me-1"></i>Kelas
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link <?= str_starts_with(uri_string(), 'admin/students') ? 'active fw-semibold' : '' ?>" href="<?= site_url('admin/students') ?>">
+                                <i class="bi bi-people me-1"></i>Siswa
+                            </a>
+                        </li>
+                        <li class="nav-item">
                             <a class="nav-link <?= str_starts_with(uri_string(), 'guru/settings') ? 'active fw-semibold' : '' ?>" href="<?= site_url('guru/settings') ?>">
                                 <i class="bi bi-gear me-1"></i>Pengaturan
                             </a>

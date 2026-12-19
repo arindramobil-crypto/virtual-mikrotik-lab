@@ -42,6 +42,12 @@
                         </div>
                         <p class="text-muted small flex-grow-1"><?= nl2br(esc($lab['deskripsi'])) ?></p>
 
+                        <?php if (! empty($lab['deadline'])): ?>
+                            <div class="small text-danger mb-2">
+                                <i class="bi bi-alarm me-1"></i>Batas Waktu: <strong><?= esc(date('d M Y H:i', strtotime($lab['deadline']))) ?></strong>
+                            </div>
+                        <?php endif; ?>
+
                         <?php if ($sub && $sub['status'] === 'dinilai'): ?>
                             <div class="alert alert-success py-2 px-3 small mb-3">
                                 <div class="fw-bold">Skor Anda: <?= esc($sub['skor']) ?> / 100</div>

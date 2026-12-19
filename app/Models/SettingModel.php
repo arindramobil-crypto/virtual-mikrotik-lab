@@ -37,10 +37,11 @@ class SettingModel extends Model
         }
 
         $defaults = [
-            'app_name'    => 'Virtual MikroTik Lab',
-            'school_name' => 'AIJ SMKN 1 Kemlagi',
-            'school_icon' => 'bi-router-fill',
-            'school_logo' => '',
+            'app_name'              => 'Virtual MikroTik Lab',
+            'school_name'           => 'AIJ SMKN 1 Kemlagi',
+            'school_icon'           => 'bi-router-fill',
+            'school_logo'           => '',
+            'allow_public_register' => '0',
         ];
 
         try {

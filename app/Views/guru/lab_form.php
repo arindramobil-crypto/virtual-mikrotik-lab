@@ -165,6 +165,34 @@ $rubrikOptions = [
                 </div>
             </div>
 
+            <div class="card mb-3">
+                <div class="card-header bg-white fw-semibold"><i class="bi bi-building text-primary me-1"></i>Tugaskan ke Kelas</div>
+                <div class="card-body py-2">
+                    <input type="hidden" name="sync_assignments" value="1">
+                    <?php if (empty($classes)): ?>
+                        <div class="small text-muted">Belum ada data kelas. <a href="<?= site_url('admin/classes') ?>">Buat kelas terlebih dahulu</a>.</div>
+                    <?php else: ?>
+                        <?php foreach ($classes as $c): ?>
+                            <?php
+                            $cid      = (int) $c['id'];
+                            $assigned = isset($assignments[$cid]);
+                            $dlVal    = ! empty($assignments[$cid]['deadline']) ? date('Y-m-d\TH:i', strtotime($assignments[$cid]['deadline'])) : '';
+                            ?>
+                            <div class="border rounded p-2 mb-2 bg-light">
+                                <div class="form-check small fw-semibold">
+                                    <input class="form-check-input" type="checkbox" name="assigned_classes[]" value="<?= $cid ?>" id="cls_<?= $cid ?>" <?= ($isEdit ? $assigned : true) ? 'checked' : '' ?>>
+                                    <label class="form-check-label" for="cls_<?= $cid ?>"><?= esc($c['nama_kelas']) ?> <span class="text-muted fw-normal">(<?= esc($c['jurusan']) ?>)</span></label>
+                                </div>
+                                <div class="mt-1">
+                                    <input type="datetime-local" name="deadlines[<?= $cid ?>]" class="form-control form-control-sm" value="<?= esc($dlVal) ?>" title="Deadline (opsional)">
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                        <div class="form-text">Hanya siswa pada kelas yang dicentang yang dapat melihat &amp; mengerjakan jobsheet ini.</div>
+                    <?php endif; ?>
+                </div>
+            </div>
+
             <button type="submit" class="btn btn-primary w-100 fw-semibold py-2">
                 <i class="bi bi-save me-1"></i>Simpan Jobsheet &amp; Topologi
             </button>

@@ -10,10 +10,11 @@ class SettingSeeder extends Seeder
     {
         $now      = date('Y-m-d H:i:s');
         $defaults = [
-            'app_name'    => 'Virtual MikroTik Lab',
-            'school_name' => 'AIJ SMKN 1 Kemlagi',
-            'school_icon' => 'bi-router-fill',
-            'school_logo' => '',
+            'app_name'              => 'Virtual MikroTik Lab',
+            'school_name'           => 'AIJ SMKN 1 Kemlagi',
+            'school_icon'           => 'bi-router-fill',
+            'school_logo'           => '',
+            'allow_public_register' => '0',
         ];
 
         $builder = $this->db->table('settings');

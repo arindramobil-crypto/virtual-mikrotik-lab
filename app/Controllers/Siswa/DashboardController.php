@@ -5,9 +5,11 @@ namespace App\Controllers\Siswa;
 use App\Controllers\BaseController;
 use App\Libraries\AutoGrader;
 use App\Libraries\RouterConfigValidator;
+use App\Models\LabAssignmentModel;
 use App\Models\LabModel;
 use App\Models\RouterConfigModel;
 use App\Models\SubmissionModel;
+use App\Models\UserModel;
 use CodeIgniter\HTTP\ResponseInterface;
 
 class DashboardController extends BaseController
@@ -15,10 +17,11 @@ class DashboardController extends BaseController
     public function index()
     {
         $userId          = (int) session()->get('user_id');
-        $labModel        = new LabModel();
+        $classId         = $this->resolveStudentClassId($userId);
+        $assignModel     = new LabAssignmentModel();
         $submissionModel = new SubmissionModel();
 
-        $labs = $labModel->getActiveLabs();
+        $labs = $classId > 0 ? $assignModel->getAssignedLabsForClass($classId) : [];
         $subs = $submissionModel->where('user_id', $userId)->findAll();
 
         $submissionsByLab = [];
@@ -27,7 +30,7 @@ class DashboardController extends BaseController
         }
 
         return view('siswa/dashboard', [
-            'title'            => 'Dashboard Siswa - Virtual MikroTik Lab',
+            'title'            => 'Dashboard Siswa - ' . app_setting('app_name', 'Virtual MikroTik Lab'),
             'labs'             => $labs,
             'submissionsByLab' => $submissionsByLab,
         ]);
@@ -36,11 +39,12 @@ class DashboardController extends BaseController
     public function lab(int $labId)
     {
         $userId   = (int) session()->get('user_id');
+        $classId  = $this->resolveStudentClassId($userId);
         $labModel = new LabModel();
         $lab      = $labModel->where('id', $labId)->where('status_aktif', 1)->first();
 
-        if (! $lab) {
-            return redirect()->to('/siswa/dashboard')->with('error', 'Modul lab tidak ditemukan atau sedang nonaktif.');
+        if (! $lab || $classId <= 0 || ! (new LabAssignmentModel())->isLabAssignedToClass($labId, $classId)) {
+            return redirect()->to('/siswa/dashboard')->with('error', 'Modul lab tidak ditemukan atau tidak ditugaskan untuk kelas Anda.');
         }
 
         $configModel     = new RouterConfigModel();
@@ -286,6 +290,22 @@ class DashboardController extends BaseController
         }
 
         return $subData;
+    }
+
+    private function resolveStudentClassId(int $userId): int
+    {
+        $cid = (int) (session()->get('class_id') ?? 0);
+        if ($cid > 0) {
+            return $cid;
+        }
+        $u = (new UserModel())->select('class_id')->find($userId);
+        if (! empty($u['class_id'])) {
+            session()->set('class_id', (int) $u['class_id']);
+
+            return (int) $u['class_id'];
+        }
+
+        return 0;
     }
 
     private function getDefaultConfig(?array $lab = null): array

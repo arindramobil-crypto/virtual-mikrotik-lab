@@ -4,6 +4,8 @@ namespace App\Controllers\Guru;
 
 use App\Controllers\BaseController;
 use App\Libraries\AutoGrader;
+use App\Models\ClassModel;
+use App\Models\LabAssignmentModel;
 use App\Models\LabModel;
 use App\Models\RouterConfigModel;
 use App\Models\SettingModel;
@@ -49,9 +51,13 @@ class DashboardController extends BaseController
 
     public function createLab()
     {
+        $classModel = new ClassModel();
+
         return view('guru/lab_form', [
-            'title' => 'Buat Jobsheet & Desain Topologi - Virtual MikroTik Lab',
-            'lab'   => null,
+            'title'       => 'Buat Jobsheet & Desain Topologi - Virtual MikroTik Lab',
+            'lab'         => null,
+            'classes'     => $classModel->orderBy('nama_kelas', 'ASC')->findAll(),
+            'assignments' => [],
         ]);
     }
 
@@ -63,9 +69,14 @@ class DashboardController extends BaseController
             return redirect()->to('/guru/labs')->with('error', 'Jobsheet / Lab tidak ditemukan.');
         }
 
+        $classModel  = new ClassModel();
+        $assignModel = new LabAssignmentModel();
+
         return view('guru/lab_form', [
-            'title' => 'Edit Jobsheet & Desain Topologi - Virtual MikroTik Lab',
-            'lab'   => $lab,
+            'title'       => 'Edit Jobsheet & Desain Topologi - Virtual MikroTik Lab',
+            'lab'         => $lab,
+            'classes'     => $classModel->orderBy('nama_kelas', 'ASC')->findAll(),
+            'assignments' => $assignModel->getByLabKeyedByClass($id),
         ]);
     }
 
@@ -99,7 +110,7 @@ class DashboardController extends BaseController
         $modeTopologi = (string) ($this->request->getPost('mode_topologi') ?: 'terhubung');
 
         $labModel = new LabModel();
-        $labModel->insert([
+        $newLabId = (int) $labModel->insert([
             'judul'                  => trim((string) $this->request->getPost('judul')),
             'deskripsi'              => trim((string) $this->request->getPost('deskripsi')),
             'topologi_json'          => $templateInput,
@@ -107,7 +118,17 @@ class DashboardController extends BaseController
             'mode_topologi'          => $modeTopologi,
             'rubrik_json'            => $rubrikJson,
             'status_aktif'           => $this->request->getPost('status_aktif') ? 1 : 0,
-        ]);
+        ], true);
+
+        $assignedClasses = $this->request->getPost('assigned_classes');
+        $deadlines       = $this->request->getPost('deadlines');
+        if ($newLabId > 0) {
+            (new LabAssignmentModel())->syncForLab(
+                $newLabId,
+                is_array($assignedClasses) ? $assignedClasses : [],
+                is_array($deadlines) ? $deadlines : []
+            );
+        }
 
         return redirect()->to('/guru/labs')->with('success', 'Jobsheet & desain topologi baru berhasil disimpan.');
     }
@@ -156,6 +177,16 @@ class DashboardController extends BaseController
             'rubrik_json'            => $rubrikJson,
             'status_aktif'           => $this->request->getPost('status_aktif') ? 1 : 0,
         ]);
+
+        $assignedClasses = $this->request->getPost('assigned_classes');
+        $deadlines       = $this->request->getPost('deadlines');
+        if ($this->request->getPost('sync_assignments') !== null) {
+            (new LabAssignmentModel())->syncForLab(
+                $id,
+                is_array($assignedClasses) ? $assignedClasses : [],
+                is_array($deadlines) ? $deadlines : []
+            );
+        }
 
         return redirect()->to('/guru/labs')->with('success', 'Jobsheet & desain topologi berhasil diperbarui.');
     }
@@ -374,6 +405,7 @@ class DashboardController extends BaseController
         $settingModel->setSetting('app_name', trim((string) $this->request->getPost('app_name')));
         $settingModel->setSetting('school_name', trim((string) $this->request->getPost('school_name')));
         $settingModel->setSetting('school_icon', $iconClean);
+        $settingModel->setSetting('allow_public_register', $this->request->getPost('allow_public_register') ? '1' : '0');
 
         if ($this->request->getPost('remove_logo')) {
             $oldLogo = app_setting('school_logo', '');

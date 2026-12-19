@@ -34,14 +34,19 @@ class AuthController extends BaseController
             return redirect()->back()->withInput()->with('error', 'Username atau password salah.');
         }
 
+        if (isset($user['status_aktif']) && (int) $user['status_aktif'] !== 1) {
+            return redirect()->back()->withInput()->with('error', 'Akun Anda sedang dinonaktifkan oleh Guru/Admin.');
+        }
+
         session()->regenerate();
         session()->set([
             'isLoggedIn' => true,
             'user_id'    => (int) $user['id'],
             'nama'       => $user['nama'],
-            'nis_nip'    => $user['nis_nip'],
+            'nis_nip'    => $user['nis'] ?: $user['nis_nip'],
             'username'   => $user['username'],
             'role'       => $user['role'],
+            'class_id'   => ! empty($user['class_id']) ? (int) $user['class_id'] : null,
             'kelas'      => $user['kelas'],
         ]);
 
@@ -54,13 +59,20 @@ class AuthController extends BaseController
 
     public function register()
     {
+        if (app_setting('allow_public_register', '0') !== '1') {
+            return redirect()->to('/login')->with('error', 'Pendaftaran mandiri sedang dinonaktifkan. Hubungi Guru/Admin untuk mendapatkan akun.');
+        }
+
         return view('auth/register', [
-            'title' => 'Register Siswa - Virtual MikroTik Lab (AIJ SMKN 1 Kemlagi)',
+            'title' => 'Register Siswa - ' . app_setting('app_name', 'Virtual MikroTik Lab'),
         ]);
     }
 
     public function attemptRegister()
     {
+        if (app_setting('allow_public_register', '0') !== '1') {
+            return redirect()->to('/login')->with('error', 'Pendaftaran mandiri sedang dinonaktifkan.');
+        }
         $rules = [
             'nama'             => 'required|min_length[3]|max_length[150]',
             'nis_nip'          => 'required|min_length[3]|max_length[50]',

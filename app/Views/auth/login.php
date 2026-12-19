@@ -54,10 +54,16 @@
                 </button>
             </form>
 
-            <div class="text-center mt-4">
-                <span class="text-muted small">Belum punya akun siswa?</span>
-                <a href="<?= site_url('register') ?>" class="text-decoration-none fw-semibold small ms-1">Daftar Sekarang</a>
-            </div>
+            <?php if (app_setting('allow_public_register', '0') === '1'): ?>
+                <div class="text-center mt-4">
+                    <span class="text-muted small">Belum punya akun siswa?</span>
+                    <a href="<?= site_url('register') ?>" class="text-decoration-none fw-semibold small ms-1">Daftar Sekarang</a>
+                </div>
+            <?php else: ?>
+                <div class="text-center mt-3">
+                    <span class="text-muted small"><i class="bi bi-shield-lock me-1"></i>Akun siswa dikelola langsung oleh Guru/Admin.</span>
+                </div>
+            <?php endif; ?>
 
             <hr class="my-4">
             <div class="bg-light rounded-3 p-3 small">
