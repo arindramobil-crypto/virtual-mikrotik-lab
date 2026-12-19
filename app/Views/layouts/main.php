@@ -100,8 +100,8 @@
                     </div>
                     <form action="<?= site_url('logout') ?>" method="post" class="m-0">
                         <?= csrf_field() ?>
-                        <button type="submit" class="btn btn-outline-light btn-sm">
-                            <i class="bi bi-box-arrow-right me-1"></i>Logout
+                        <button type="submit" class="btn btn-danger btn-sm fw-semibold">
+                            <i class="bi bi-box-arrow-right me-1"></i>Keluar
                         </button>
                     </form>
                 </div>

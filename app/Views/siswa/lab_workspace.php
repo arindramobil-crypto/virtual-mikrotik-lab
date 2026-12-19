@@ -86,6 +86,14 @@ $statusLabel = match ($submissionStatus) {
             <i class="bi bi-send-check-fill"></i>
             <span class="d-none d-sm-inline">Submit Tugas</span>
         </button>
+
+        <form action="<?= site_url('logout') ?>" method="post" class="m-0">
+            <?= csrf_field() ?>
+            <button type="submit" class="btn btn-sm btn-outline-danger fw-semibold d-inline-flex align-items-center gap-1" title="Keluar Akun">
+                <i class="bi bi-box-arrow-right"></i>
+                <span class="d-none d-lg-inline">Keluar</span>
+            </button>
+        </form>
     </div>
 </header>
 
@@ -167,8 +175,19 @@ ob_start();
         <span>Terakhir Simpan:</span>
         <span id="sidebar-last-saved" class="text-light"><?= esc($config['updated_at'] ? date('H:i:s', strtotime($config['updated_at'])) : 'Belum') ?></span>
     </div>
-    <div class="mt-1 text-truncate" title="<?= esc(session()->get('nama')) ?>">
+    <div class="mt-1 mb-2 text-truncate" title="<?= esc(session()->get('nama')) ?>">
         <i class="bi bi-person-circle me-1 text-info"></i><?= esc(session()->get('nama')) ?>
+    </div>
+    <div class="d-grid gap-1">
+        <a href="<?= site_url('siswa/dashboard') ?>" class="btn btn-sm btn-outline-light">
+            <i class="bi bi-grid me-1"></i>Kembali ke Dashboard
+        </a>
+        <form action="<?= site_url('logout') ?>" method="post" class="m-0 d-grid">
+            <?= csrf_field() ?>
+            <button type="submit" class="btn btn-sm btn-danger">
+                <i class="bi bi-box-arrow-right me-1"></i>Keluar Akun
+            </button>
+        </form>
     </div>
 </div>
 <?php
